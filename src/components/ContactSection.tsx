@@ -3,9 +3,14 @@ import { useToast } from "@/hooks/use-toast";
 import { profile } from "@/data/profile";
 
 const CONTACT_EMAIL = profile.email;
-const FORM_ENDPOINT =
-  import.meta.env.VITE_CONTACT_FORM_ENDPOINT ||
-  `https://formsubmit.co/ajax/${CONTACT_EMAIL}`;
+// The form is delivered by Netlify Forms, the host's own service. Netlify
+// finds a form by reading static HTML at deploy time, so the form is declared
+// in public/__forms.html (same name, same field names) and the message is
+// posted to that file's address. It only exists on the Netlify-hosted site:
+// on localhost and in `vite preview` a submission fails and the visitor is
+// offered the email link, which is the right behaviour there.
+const FORM_NAME = "contact";
+const FORM_ENDPOINT = "/__forms.html";
 const SUBMIT_TIMEOUT_MS = 15_000;
 
 // Keeps the visitor's draft when delivery fails, so clicking the fallback
@@ -57,32 +62,21 @@ export function ContactSection() {
     try {
       const response = await fetch(FORM_ENDPOINT, {
         method: "POST",
-        headers: { Accept: "application/json", "Content-Type": "application/json" },
-        body: JSON.stringify({
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        // Netlify matches the submission to the form by `form-name`.
+        body: new URLSearchParams({
+          "form-name": FORM_NAME,
           name: formData.name,
           email: formData.email,
-          message: formData.message,
-          _subject: `Portfolio Inquiry from ${formData.name}`,
-          // Must stay "false": the /ajax/ endpoint has no page on which to
-          // render a captcha, so enabling it can reject valid submissions.
-          // Spam is handled by the _honey honeypot field instead.
-          _captcha: "false",
-          _honey: botField
-        }),
+          message: formData.message
+        }).toString(),
         signal: AbortSignal.timeout(SUBMIT_TIMEOUT_MS)
       });
 
+      // Netlify answers 200 when it has stored the message. Anything else
+      // (a 404 where the form is not registered, for example) is a failure.
       if (!response.ok) {
         throw new Error(`Submission request failed with status ${response.status}`);
-      }
-
-      // A 200 does not mean delivered. FormSubmit answers 200 with
-      // { success: "false" } for non-delivery cases - most importantly before
-      // the recipient address has been activated - so reporting success from
-      // response.ok alone would tell visitors their message arrived when it did not.
-      const result = await response.json().catch(() => null);
-      if (result && String(result.success) !== "true") {
-        throw new Error(result.message || "Form service rejected the submission");
       }
 
       toast({

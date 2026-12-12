@@ -14,7 +14,7 @@ place it is written (see [Moving to another domain](#moving-to-another-domain)).
 - **next-themes** for light/dark mode
 - Fonts (Instrument Sans, JetBrains Mono) are self-hosted through
   `@fontsource-variable`: no request to a third-party font service
-- Contact delivery via [FormSubmit](https://formsubmit.co) AJAX endpoint, with a `mailto:` fallback
+- Contact delivery via Netlify Forms, with a `mailto:` fallback
 
 ## Local development
 
@@ -126,16 +126,14 @@ node scripts/audit.mjs --url=http://127.0.0.1:8080
 
 ## Configuration
 
-Contact form delivery defaults to FormSubmit using `profile.email` from
-`src/data/profile.ts` (the form lives in `src/components/ContactSection.tsx`).
-To route submissions elsewhere, copy
-`.env.example` to `.env` and set:
-
-```
-VITE_CONTACT_FORM_ENDPOINT=https://your-endpoint.example/submit
-```
-
-The endpoint must accept a JSON `POST` and return JSON.
+The contact form (`src/components/ContactSection.tsx`) is delivered by Netlify
+Forms. Netlify registers a form by reading static HTML at deploy time, so the
+form is declared in `public/__forms.html`; keep its name and field names in
+step with the component. Two settings live in the Netlify dashboard, not in
+the repo: form detection must be enabled (Forms), and the address that
+receives messages is set under Forms > Form notifications. Submissions are
+also kept in the dashboard. The form works only on the Netlify-hosted site:
+locally a submission fails and the visitor is offered the `mailto:` link.
 
 ### Analytics
 
@@ -153,9 +151,8 @@ locally, not on deploy previews, and never as part of the prerendered HTML.
    and structured data all follow, and the domain printed on the preview cards
    is redrawn. `npm run audit` fails if the address is written anywhere else.
 2. Add the domain to the Netlify site and point its DNS there.
-3. Send one message through the contact form from the new address. FormSubmit
-   may ask for a one-time confirmation when a form is first used on a new
-   site; the request arrives at the contact email.
+3. Send one message through the contact form from the new address and check
+   that it shows up under Forms in the Netlify dashboard.
 4. Add the new address to Search Console and Bing Webmaster Tools, submit
    `/sitemap.xml`, and update the links on LinkedIn, GitHub and Upwork.
 
