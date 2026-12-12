@@ -18,21 +18,25 @@
   <meta name="description"
     content="AI engineer building production LLM apps, workflow automation, and computer vision systems. 5+ years of applied AI delivery for startups and product teams." />
   <meta name="author" content="Ahmad Fareed Khan" />
-  <link rel="canonical" href="https://ahmadfareedkhan.tech/" />
 
-  <!-- Fonts: preconnect + stylesheet link is render-blocking-safe and much faster
-       than an @import inside index.css, which delays discovery until CSS is parsed. -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet"
-    href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <!-- No canonical link, og:url or preview image here. Each page sets its own
+       (src/hooks/use-document-head.ts) from the one place the site's address
+       is written, src/data/profile.ts, and the build bakes the result into
+       every prerendered file. An address typed here would be a second copy to
+       forget when the domain changes. -->
+
+  <!-- Fonts are self-hosted (imported in src/main.tsx) and preloaded per page
+       by scripts/prerender.mjs. There is deliberately no request to Google
+       Fonts: it was a render-blocking stylesheet on a third-party origin, and
+       embedding it sends every visitor's IP address to Google, which a German
+       court has ruled needs consent under GDPR. -->
 
   <meta property="og:title" content="Ahmad Fareed Khan - AI & Machine Learning Engineer" />
   <meta property="og:description"
     content="AI engineer building production LLM apps, workflow automation, and computer vision systems." />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://ahmadfareedkhan.tech/" />
-  <meta property="og:image" content="https://ahmadfareedkhan.tech/og-image.jpg" />
+  <meta property="og:site_name" content="Ahmad Fareed Khan" />
+  <meta property="og:locale" content="en_US" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt"
@@ -42,11 +46,11 @@
   <meta name="twitter:title" content="Ahmad Fareed Khan - AI & Machine Learning Engineer" />
   <meta name="twitter:description"
     content="AI engineer building production LLM apps, workflow automation, and computer vision systems." />
-  <meta name="twitter:image" content="https://ahmadfareedkhan.tech/og-image.jpg" />
 
-  <!-- Structured data is emitted per route by useDocumentHead: the home page
-       describes a Person, each case study a CreativeWork. A static block here
-       as well would duplicate the Person entry on the home page. -->
+  <!-- Structured data is emitted per route by useDocumentHead (built in
+       src/lib/structured-data.ts): the home page describes a Person, each
+       service a Service, each case study an Article. A static block here as
+       well would duplicate the Person entry on the home page. -->
   <!-- Applies the theme before first paint. Without this, a prerendered page
        ships with no theme class, so a dark-mode visitor sees a white flash
        until React mounts and next-themes catches up. Keep it inline and

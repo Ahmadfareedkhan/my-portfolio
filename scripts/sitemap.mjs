@@ -1,12 +1,17 @@
 /**
  * Writes dist/sitemap.xml and dist/robots.txt after a build.
  *
- * Runs as part of `npm run build` so the sitemap cannot go stale relative to
- * the routes. lastmod is taken from the build time, which is accurate enough
- * for a site whose pages change when it is redeployed.
+ * Runs as part of `npm run build` so neither can go stale relative to the
+ * routes.
+ *
+ * Each <lastmod> is the date that page's content last changed, read from the
+ * content itself (see routes.mjs). It is not the build time: Google only
+ * trusts lastmod when it is consistently accurate, and a sitemap in which
+ * every page "changed" on every deploy is exactly the kind it stops trusting.
+ * <changefreq> and <priority> are left out because search engines ignore them.
  */
 
-import { writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { writeFileSync, existsSync } from "node:fs";
 import { ROUTES, SITE_URL } from "./routes.mjs";
 
 const OUT = "dist";
@@ -15,14 +20,10 @@ if (!existsSync(OUT)) {
   process.exit(1);
 }
 
-const lastmod = new Date().toISOString().slice(0, 10);
-
 const urls = ROUTES.map(
   (r) => `  <url>
     <loc>${SITE_URL}${r.path}</loc>
-    <lastmod>${lastmod}</lastmod>
-    <changefreq>${r.changefreq}</changefreq>
-    <priority>${r.priority}</priority>
+    <lastmod>${r.lastmod}</lastmod>
   </url>`
 ).join("\n");
 
@@ -37,9 +38,20 @@ ${urls}
 
 // Written here rather than kept in public/ so the Sitemap line can never point
 // at a domain the routes module has moved away from.
+//
+// One open rule, on purpose. Everything on this site is meant to be found, by
+// search engines and by AI assistants alike: the crawlers that build search
+// indexes (Googlebot, Bingbot, OAI-SearchBot, Claude-SearchBot, PerplexityBot),
+// the ones that fetch a page when a person asks about it (ChatGPT-User,
+// Claude-User, Perplexity-User) and the ones that collect training data
+// (GPTBot, ClaudeBot, Google-Extended, CCBot). Naming any of them in a group of
+// its own would change nothing while everything is allowed, and a named group
+// stops inheriting from "*", which is an easy way to block one by accident.
 writeFileSync(
   `${OUT}/robots.txt`,
-  `User-agent: *
+  `# Everything here is public and meant to be found and quoted,
+# by search engines and by AI assistants.
+User-agent: *
 Allow: /
 
 Sitemap: ${SITE_URL}/sitemap.xml

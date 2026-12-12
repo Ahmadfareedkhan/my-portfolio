@@ -40,6 +40,14 @@ export type CaseStudy = {
   /** One sentence, no jargon. What a non-technical client would tell a colleague. */
   plain: string;
   /**
+   * The <title>, before the site name is appended. Written in the words a
+   * buyer would type, which is a different job from the on-page heading:
+   * "Reading Construction Drawings" is the better headline, "AI Takeoff from
+   * Construction Drawings" is what someone searches for. With the site name it
+   * must fit in 60 characters; `npm run audit` fails the build if it does not.
+   */
+  seoTitle: string;
+  /**
    * The search-result snippet. 120-160 characters: shorter wastes the slot,
    * longer gets truncated mid-sentence. This is written to earn a click, which
    * is a different job from `plain`, so do not reuse one for the other.
@@ -48,8 +56,17 @@ export type CaseStudy = {
   metaDescription: string;
   /** Shown under the title on the case study page. */
   role: string;
+  /**
+   * ISO dates (YYYY-MM-DD). `updated` moves only when the substance of the
+   * study changes. Both feed the sitemap and the page's structured data, and a
+   * date that moves on every deploy teaches search engines to ignore it.
+   */
+  published: string;
+  updated: string;
   sections: StudySection[];
-  image?: { src: string; alt: string; caption: string };
+  /** `width` and `height` are the file's pixel size. The browser needs them
+   *  to reserve the space before the image loads, or the text below jumps. */
+  image?: { src: string; alt: string; caption: string; width: number; height: number };
   /** Key for an authored SVG diagram, where there is no UI worth showing. */
   diagram?: "two-stage-ranking" | "mcp-connector" | "realtime-voice";
   /** Stated plainly where a system's limits matter. Honesty is the point. */
@@ -93,9 +110,12 @@ export const projects: Project[] = [
     study: {
       plain:
         "Employers describe the same job in a hundred different ways. This system reads any job advert and decides which standard occupation it actually is — across four countries and six hundred million adverts.",
+      seoTitle: "Classifying 600M Job Ads by Occupation",
       metaDescription:
         "How 600 million job adverts get sorted into standard occupations, and how a two-stage ranking pipeline cut the cost of a full run from $48K to $12K.",
       role: "Sole ML engineer, end to end",
+      published: "2026-09-23",
+      updated: "2026-09-23",
       sections: [
         {
           heading: "The problem",
@@ -147,9 +167,12 @@ export const projects: Project[] = [
     study: {
       plain:
         "A psychologist wanted parents to understand their own conversations with their teenagers. You record a conversation; the app separates who said what, finds the moments that mattered, and suggests one evidence-based technique to try — always quoting the actual recording.",
+      seoTitle: "AI Conversation Analysis for Parents",
       metaDescription:
         "An app that turns a recorded parent-teen conversation into feedback that quotes the recording and draws only on evidence-based CBT, DBT and family techniques.",
       role: "Sole engineer, design through deployment",
+      published: "2026-09-23",
+      updated: "2026-09-23",
       sections: [
         {
           heading: "The problem",
@@ -184,6 +207,8 @@ export const projects: Project[] = [
       ],
       image: {
         src: "/work/attune-app.webp",
+        width: 1440,
+        height: 670,
         alt: "The recording screen: a microphone button, a file drop zone, and a list of past conversations",
         caption: "Recording and upload. Up to one hour, processed in the background."
       },
@@ -194,24 +219,27 @@ export const projects: Project[] = [
 
   {
     slug: "procurement-intelligence",
-    title: "Procurement Intelligence Agent",
+    title: "Enterprise Knowledge Platform on MCP",
     client: "Industrial water-treatment group",
     year: "2026",
     summary:
       "Buyers ask \"what did we last pay for this, and to whom?\" in plain language, and get the actual purchase orders back in about three seconds.",
     metrics: [
-      { value: "117,085", label: "purchase-order lines indexed" },
+      { value: "125,000+", label: "purchase-order lines indexed" },
       { value: "1.35M", label: "document chunks searchable" },
       { value: "2.5-3.5s", label: "typical answer time" }
     ],
-    stack: ["MCP", "AWS Lambda", "OpenSearch", "SAP data lake", "EventBridge", "CloudWatch"],
+    stack: ["MCP", "AWS Lambda", "API Gateway", "OpenSearch", "SAP data lake", "EventBridge", "CloudWatch", "GitHub Actions"],
     featured: true,
     study: {
       plain:
         "A procurement team had years of purchase history locked inside SAP, reachable only by people who knew how to query it. Now anyone can ask a normal question in their AI assistant and get real purchase orders back, with suppliers, currencies and dates.",
+      seoTitle: "MCP Connector for SAP Purchase Data",
       metaDescription:
         "An agentic MCP connector that lets buyers ask for purchase history in plain language and get real purchase orders back in about three seconds.",
       role: "Engineer on the platform team",
+      published: "2026-09-23",
+      updated: "2026-12-12",
       sections: [
         {
           heading: "The problem",
@@ -226,6 +254,18 @@ export const projects: Project[] = [
             "An agentic connector built on MCP — the open standard that lets an AI assistant call real tools. The assistant does not guess at prices; it calls a search tool that queries a live index of purchase orders and returns actual records, which the buyer can check.",
             "Two tools do the work: one searches purchase prices with filters for supplier, material group, currency and date, and one reports how much coverage the data actually has for a given question. Asking for a specific purchase order number switches the call to an exact lookup instead of a relevance search, so you get all of that order's lines rather than a sample.",
             "A nightly loader keeps the index current against the company's data lake, rebuilding changed months and resuming where it left off if it runs out of time. Failures raise an alarm rather than going quiet."
+          ]
+        },
+        {
+          // Added 2026-12-12 from the project's own notes and history. The
+          // owner asked for finished work only: nothing here says which
+          // environment a feature runs in or what is still planned. Internal
+          // connector names, people and addresses stay out (anonymity rule).
+          heading: "From one connector to three",
+          body: [
+            "Pricing was the first connector. Two more followed on the same platform: one over the group's library of past proposals, one over its engineering documents. Besides searching, they can read a single document from start to finish, for the questions a matching passage does not settle.",
+            "Staff sign in with their company identity, or with a personal access key that can be withdrawn. Each person has a daily and a weekly limit on calls, and a report every morning shows what each connector cost the day before.",
+            "Changes ship through a pipeline in GitHub Actions. A merge deploys to a test account, a release deploys to production, live checks run after each, and a release can be rolled back. A dashboard shows who is using what, and a user who gets a wrong answer can report it from inside the assistant."
           ]
         },
         {
@@ -258,9 +298,12 @@ export const projects: Project[] = [
     study: {
       plain:
         "A fence contractor's estimators read construction drawings by hand to price a bid — slow, and easy to miss something. This reads the drawings and produces a structured takeoff they can check against their own.",
+      seoTitle: "AI Takeoff from Construction Drawings",
       metaDescription:
         "Reading construction drawings with AI: every fence run, gate and height listed with the sheet it came from, so an estimator can verify rather than trust.",
       role: "Engineer, delivered through an AWS partner",
+      published: "2026-09-23",
+      updated: "2026-09-23",
       sections: [
         {
           heading: "The problem",
@@ -287,6 +330,8 @@ export const projects: Project[] = [
       ],
       image: {
         src: "/work/takeoff-app.webp",
+        width: 1440,
+        height: 900,
         alt: "The upload screen: a plan set drop zone, an optional note field, and guidance on preparing files",
         caption: "Upload and guidance. The client wordmark is masked."
       },
@@ -300,22 +345,28 @@ export const projects: Project[] = [
     title: "Automated Tariff Classification",
     client: "PwC, via TenX",
     year: "2026",
+    // "HS code" is the term a buyer searches for. The owner confirmed on
+    // 2026-12-06 that this was HS/HTS classification; which country's schedule
+    // it was is not stated here, so the copy names both and claims neither.
     summary:
-      "Classifying goods for customs was manual, slow, and impossible to staff at the rate the work arrived.",
+      "Assigning HS codes to goods for customs was manual, slow, and impossible to staff at the rate the work arrived.",
     metrics: [{ value: "50%", label: "less manual effort" }],
     stack: ["LangChain", "OpenAI", "Agentic workflows"],
     featured: true,
     study: {
       plain:
-        "Every item crossing a border needs a tariff code. Getting it wrong is expensive. This reads the product information and proposes a code with its reasoning, so a specialist reviews instead of starting from scratch.",
+        "Every item crossing a border needs a tariff code: an HS code, or an HTS code in the United States. Getting it wrong is expensive. This reads the product information and proposes a code with its reasoning, so a specialist reviews instead of starting from scratch.",
+      seoTitle: "AI Agent for HS Code Classification",
       metaDescription:
-        "An agentic pipeline that proposes customs tariff codes along with its reasoning, cutting manual classification effort by roughly half for a specialist team.",
+        "An agentic pipeline that proposes HS and HTS tariff codes along with its reasoning, cutting manual customs classification effort by roughly half.",
       role: "Associate data scientist",
+      published: "2026-09-23",
+      updated: "2026-12-07",
       sections: [
         {
           heading: "The problem",
           body: [
-            "Tariff classification is judgement work over a large, hierarchical code list. It does not parallelise by hiring, because the expertise takes years to build.",
+            "Tariff classification means choosing one code for each product from the Harmonized System, a large, hierarchical list. It is judgement work, and it does not parallelise by hiring, because the expertise takes years to build.",
             "The aim was never to remove the specialist. It was to stop them starting from a blank page on every item."
           ]
         },
@@ -353,9 +404,12 @@ export const projects: Project[] = [
     study: {
       plain:
         "Press one button and talk. It listens, thinks and answers out loud, with no typing and no menus.",
+      seoTitle: "Voice AI on the OpenAI Realtime API",
       metaDescription:
         "A realtime voice companion on the OpenAI Realtime API, and why the fix for self-interruption turned out to be a simpler interface rather than a better setting.",
       role: "Sole engineer",
+      published: "2026-09-23",
+      updated: "2026-09-23",
       sections: [
         {
           heading: "The interesting problem",
@@ -375,6 +429,8 @@ export const projects: Project[] = [
       ],
       image: {
         src: "/work/angel-app.webp",
+        width: 1440,
+        height: 620,
         alt: "The voice companion interface: a short explanation and a single Talk button",
         caption: "The whole interface. Voice-first means there is almost nothing to look at."
       },

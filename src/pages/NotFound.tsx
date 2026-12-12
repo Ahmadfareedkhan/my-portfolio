@@ -1,17 +1,17 @@
-import { useEffect } from "react";
-import { useLocation } from "react-router-dom";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { useDocumentHead, withSiteName } from "@/hooks/use-document-head";
 
 const NotFound = () => {
-  const location = useLocation();
-
-  useEffect(() => {
-    console.error(
-      "404 Error: User attempted to access non-existent route:",
-      location.pathname
-    );
-  }, [location.pathname]);
+  // No `path`: the page gets no canonical link and is marked noindex. The host
+  // also answers with a real 404 status (dist/404.html), but this page can
+  // still render over a 200 on a host with a history fallback, and must not be
+  // indexed there either.
+  useDocumentHead({
+    title: withSiteName("Page not found"),
+    description:
+      "That page does not exist. The services and every case study are linked from the home page."
+  });
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -21,7 +21,7 @@ const NotFound = () => {
           <p className="label">Error 404</p>
           <h1 className="mt-8 max-w-[16ch] text-display font-medium">Page not found.</h1>
           <p className="mt-8 max-w-measure text-lead text-muted-foreground">
-            That page does not exist. The work and every case study are linked from the home page.
+            That page does not exist. The services and every case study are linked from the home page.
           </p>
           <div className="mt-10 flex flex-wrap items-center gap-x-8 gap-y-4">
             <a

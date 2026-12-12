@@ -1,11 +1,45 @@
 /** Identity, roles and capabilities. Kept out of components so copy edits
  *  never require touching layout. */
 
+/**
+ * The site itself.
+ *
+ * `url` is the one place the site's address is written. Every canonical link,
+ * sitemap entry, link-preview image and structured-data id is built from it,
+ * so moving to another domain is this one edit and a deploy. No trailing
+ * slash. `npm run audit` fails if the address turns up in any other file.
+ *
+ * `cloudflareAnalyticsToken` switches on visit counting (src/lib/analytics.ts).
+ * Empty means no analytics script is loaded at all.
+ */
+export const site = {
+  url: "https://ahmadfareedkhan.dev",
+  cloudflareAnalyticsToken: ""
+};
+
 export const profile = {
   name: "Ahmad Fareed Khan",
   role: "AI Engineer",
+  // The opening statement: the home page's <h1> and its link-preview card.
+  statement: "I build AI systems that hold up in production.",
   location: "Lahore, Pakistan, working remote",
   locationShort: "Lahore / Remote",
+  // Structured forms of the same location, for the page's structured data.
+  city: "Lahore",
+  countryCode: "PK",
+  // Stated outright because a client in another time zone asks this first.
+  timezone: "UTC+5",
+  // Where clients so far have been. A fact from the owner (2026-12-06): do
+  // not add a region to it without his say-so.
+  clientRegions: ["United States", "Europe", "Australia"],
+  // Where work is taken on: an offer, not a claim about past clients. It is
+  // the list above plus the Middle East and North Africa, which the owner
+  // wants to reach. The home page's FAQ says both in words.
+  regionsServed: ["United States", "Europe", "Middle East and North Africa", "Australia"],
+  // One sentence in the third person. Used where a machine or a stranger needs
+  // the whole picture at once: structured data, llms.txt, link previews.
+  summary:
+    "Freelance AI engineer who builds production LLM systems: AI agents, RAG, voice AI, document AI and machine learning pipelines at scale. Based in Lahore, Pakistan, working remotely.",
   email: "ahmadkhanfareed388@gmail.com",
   phone: "+92 332 070 2124",
   phoneHref: "tel:+923320702124",
@@ -13,13 +47,28 @@ export const profile = {
   linkedin: "https://www.linkedin.com/in/ahmad-ml-engineer-ai-expert",
   // Share-link tracking parameter (?mp_source=share) removed.
   upwork: "https://www.upwork.com/freelancers/~01473790b5b739a14d",
+  // The badge Upwork shows on the profile above, checked 2026-12-06. It is
+  // Upwork's to give and take away: if it changes there, change it here (an
+  // empty string removes it from the site). The Job Success score, job count
+  // and earnings are deliberately not published. They move, and a number here
+  // that disagrees with the profile one click away costs more than it earns.
+  upworkStatus: "Top Rated",
   available: true,
+  // ISO date the home page's own content last changed in substance. Feeds the
+  // sitemap and the profile's structured data. Bump it by hand: a date that
+  // moves on every deploy teaches search engines to ignore it.
+  updated: "2026-12-12",
   // Owner's stated figure. The listed roles start in 2023, so this is
   // surfaced next to the role list rather than as a standalone hero claim -
   // it reads as a summary of the evidence instead of an assertion above it.
   // Add pre-2023 freelance or academic entries to `roles` to close the gap.
   yearsExperience: "5+"
 };
+
+/** The text of the Upwork link where it sits beside "Start a project". */
+export const upworkLabel = profile.upworkStatus
+  ? `${profile.upworkStatus} on Upwork`
+  : "Hire me on Upwork";
 
 export type Role = {
   title: string;
@@ -79,6 +128,8 @@ export type Offering = {
   text: string;
   /** The project that backs this claim; its page is where the link goes. */
   slug: string;
+  /** The service page (src/data/services.ts) this kind of work is described on. */
+  service: string;
 };
 
 /**
@@ -94,8 +145,9 @@ export const offerings: Offering[] = [
     area: "Agentic workflows",
     value: "50%",
     unit: "less manual effort",
-    text: "For PwC: an agent proposes customs tariff codes with its reasoning, so specialists review instead of starting from scratch.",
-    slug: "tariff-classification"
+    text: "For PwC: an agent proposes HS codes for customs along with its reasoning, and a specialist reviews the draft.",
+    slug: "tariff-classification",
+    service: "ai-agent-development"
   },
   {
     area: "RAG on your data",
@@ -105,7 +157,8 @@ export const offerings: Offering[] = [
     value: "<3.5s",
     unit: "to search 1.35M document chunks",
     text: "Staff ask in plain English and get answers grounded in the company's own documents and purchase records, not guesses.",
-    slug: "procurement-intelligence"
+    slug: "procurement-intelligence",
+    service: "rag-development"
   },
   {
     area: "Voice agents",
@@ -116,21 +169,24 @@ export const offerings: Offering[] = [
     value: "<1s",
     unit: "until it starts answering",
     text: "You speak, it answers out loud: OpenAI's realtime voice model typically replies in under a second. One agent runs live sales calls and books the follow-up itself.",
-    slug: "voice-companion"
+    slug: "voice-companion",
+    service: "voice-ai-agents"
   },
   {
     area: "Documents & vision",
     value: "$1–6",
     unit: "model cost per plan set",
-    text: "Reads construction drawings and lists every fence run, gate and height, with the sheet each came from.",
-    slug: "plan-takeoff"
+    text: "Reads a set of construction drawings and lists what an estimator needs to price the bid, each line marked with the sheet it was read from.",
+    slug: "plan-takeoff",
+    service: "document-ai-computer-vision"
   },
   {
     area: "Data at scale",
     value: "4×",
     unit: "cheaper per full run",
     text: "Sorted 600 million job ads into standard occupations for Pearson; the cost of a full run fell from $48K to $12K.",
-    slug: "jadoc-v3"
+    slug: "jadoc-v3",
+    service: "ml-pipelines-at-scale"
   }
 ];
 
@@ -146,8 +202,15 @@ export const capabilities = [
     items: ["RAG", "FAISS", "Qdrant", "pgvector", "Cohere Rerank", "Multi-agent orchestration"]
   },
   {
-    group: "Scale & deployment",
-    items: ["Databricks", "PySpark", "SageMaker", "MLflow", "AWS", "Docker"]
+    // Named service by service because "AWS" alone says nothing to a buyer
+    // searching for one of them. Every item is in production use on a project
+    // of the owner's (checked against his project notes on 2026-12-12).
+    group: "AWS",
+    items: ["Bedrock", "OpenSearch", "SageMaker", "ECS Fargate", "App Runner", "Lambda", "Cognito", "CloudFront"]
+  },
+  {
+    group: "Data at scale",
+    items: ["Databricks", "PySpark", "MLflow", "Athena", "Docker"]
   },
   {
     group: "Vision & speech",

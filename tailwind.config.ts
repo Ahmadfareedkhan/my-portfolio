@@ -53,8 +53,10 @@ export default {
 				}
 			},
 			fontFamily: {
-				sans: ['"Instrument Sans"', 'system-ui', 'sans-serif'],
-				mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace']
+				// The "Variable" names are what the self-hosted @fontsource-variable
+				// packages register (see src/main.tsx).
+				sans: ['"Instrument Sans Variable"', 'system-ui', 'sans-serif'],
+				mono: ['"JetBrains Mono Variable"', 'ui-monospace', 'monospace']
 			},
 			fontSize: {
 				// Editorial scale: a wide range is what creates hierarchy here,
