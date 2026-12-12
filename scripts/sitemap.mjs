@@ -13,6 +13,7 @@
 
 import { writeFileSync, existsSync } from "node:fs";
 import { ROUTES, SITE_URL } from "./routes.mjs";
+import { site } from "./content.mjs";
 
 const OUT = "dist";
 if (!existsSync(OUT)) {
@@ -57,5 +58,12 @@ Allow: /
 Sitemap: ${SITE_URL}/sitemap.xml
 `
 );
+
+// The host's own address serves the same pages. Send it to the real one for
+// good ("!" makes the rule apply even where a file exists). Written here and
+// not in netlify.toml so that the site's address stays in one place.
+if (site.hostAddress && site.hostAddress !== SITE_URL) {
+  writeFileSync(`${OUT}/_redirects`, `${site.hostAddress}/* ${SITE_URL}/:splat 301!\n`);
+}
 
 console.log(`sitemap.xml written with ${ROUTES.length} routes, robots.txt updated`);

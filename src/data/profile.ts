@@ -14,7 +14,12 @@
  */
 export const site = {
   url: "https://ahmadfareedkhan.dev",
-  cloudflareAnalyticsToken: ""
+  cloudflareAnalyticsToken: "",
+  // The address the host gave the site before it had a domain. It still
+  // answers, so the build writes a permanent redirect from it to `url`
+  // (scripts/sitemap.mjs), and search engines only ever see one copy.
+  // Empty means no redirect is written.
+  hostAddress: "https://jazzy-squirrel-efa714.netlify.app"
 };
 
 export const profile = {

@@ -43,7 +43,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { platform } from "node:process";
 import { join } from "node:path";
 import { NOT_FOUND, ROUTES as ROUTE_LIST, SITE_URL, fileFor } from "./routes.mjs";
-import { homeFaqs, offerings, profile, projects, services, studies } from "./content.mjs";
+import { homeFaqs, offerings, profile, projects, services, site, studies } from "./content.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.some((a) => a === `--${name}`);
@@ -849,6 +849,12 @@ function checkSiteFiles() {
   for (const file of ["public/_redirects", "dist/_redirects"]) {
     if (rewrite.test(read(file) ?? ""))
       note(`${file}: the "/* /index.html 200" rewrite turns every unknown URL into a soft 404`);
+  }
+  // The host's own address must lead to the real one, or the site exists twice.
+  if (site.hostAddress && site.hostAddress !== SITE_URL) {
+    const rule = `${site.hostAddress}/* ${SITE_URL}/:splat 301!`;
+    if (!(read("dist/_redirects") ?? "").split(/\r?\n/).includes(rule))
+      note(`dist/_redirects: no permanent redirect from ${site.hostAddress} to ${SITE_URL}`);
   }
   const toml = read("netlify.toml") ?? "";
   for (const block of toml.split(/^\s*\[\[redirects\]\]\s*$/m).slice(1)) {
