@@ -136,15 +136,18 @@ export function ContactSection() {
               </div>
               <div className="flex gap-6">
                 <dt className="label w-16 shrink-0 pt-1">Upwork</dt>
-                <dd>
+                <dd className="text-[0.9375rem]">
                   <a
                     href={profile.upwork}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="link-underline text-[0.9375rem]"
+                    className="link-underline"
                   >
                     Hire me on Upwork
                   </a>
+                  {profile.upworkStatus && (
+                    <span className="text-muted-foreground"> &nbsp;/&nbsp; {profile.upworkStatus}</span>
+                  )}
                 </dd>
               </div>
               <div className="flex gap-6">

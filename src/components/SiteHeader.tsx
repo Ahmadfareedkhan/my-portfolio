@@ -10,6 +10,7 @@ import { profile } from "@/data/profile";
 // so the link silently does nothing. "/#work" scrolls on the home page and
 // navigates home from anywhere else.
 const NAV = [
+  { label: "Services", href: "/#services" },
   { label: "Work", href: "/#work" },
   { label: "Experience", href: "/#experience" },
   { label: "About", href: "/#about" },
@@ -17,7 +18,7 @@ const NAV = [
 ];
 
 /**
- * Deliberately quiet: a name, four links, a hairline that only appears once you
+ * Deliberately quiet: a name, five links, a hairline that only appears once you
  * have scrolled past the opening statement. The header is not the design.
  */
 export function SiteHeader() {

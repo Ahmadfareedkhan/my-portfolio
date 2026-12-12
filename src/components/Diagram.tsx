@@ -40,7 +40,7 @@ const FLOWS: Record<string, Flow> = {
     steps: [
       { label: "Buyer asks", detail: "plain language, in their assistant" },
       { label: "MCP tool call", detail: "search, or exact PO lookup", accent: true },
-      { label: "Live index", detail: "117,085 purchase-order lines" },
+      { label: "Live index", detail: "125,000+ purchase-order lines" },
       { label: "Real records back", detail: "supplier, currency, date" }
     ],
     notes: [

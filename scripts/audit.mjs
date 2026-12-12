@@ -1,9 +1,16 @@
 /**
- * Renders the production build in headless Chrome and checks it.
+ * Checks the production build: first the files in dist/, then every page
+ * rendered in headless Chrome.
  *
- *   npm run audit              # check every route, both themes, exit 1 on failure
+ *   npm run audit              # build, check everything, exit 1 on failure
  *   npm run audit -- --shots   # also write screenshots to .audit/
- *   npm run audit -- --url=http://127.0.0.1:8080   # check a running dev server
+ *
+ * Without rebuilding (after a build):
+ *
+ *   node scripts/audit.mjs --static                # only the checks that read dist/ (seconds, no Chrome)
+ *   node scripts/audit.mjs --only=services/rag-development   # one page; "home" and "404" also work
+ *   node scripts/audit.mjs --url=http://127.0.0.1:8080       # a running dev server
+ *   node scripts/audit.mjs --url=<the live address>          # the live site (site.url in src/data/profile.ts)
  *
  * No dependencies: it drives Chrome over the DevTools Protocol using Node's
  * built-in WebSocket, and starts/stops `vite preview` itself.
@@ -16,14 +23,27 @@
  *   - heading-level skips, missing landmarks, unlabelled controls
  *   - horizontal overflow at phone width
  *   - the theme toggle failing on first click for a dark-OS visitor
+ *   - what a search engine or an AI crawler is actually served: the title,
+ *     description, robots directive, canonical link, link-preview image and
+ *     structured data of every page, read from the static HTML (most AI
+ *     crawlers do not run JavaScript) and again after the app has booted
+ *   - a sitemap, robots.txt or llms.txt that disagrees with the routes
+ *   - an orphan page, a soft 404, anything a page loads from another site
+ *   - copy that repeats itself: the same run of words in two places, a
+ *     question asked on two pages, a stock marketing phrase
+ *   - the site's address written anywhere but src/data/profile.ts
+ *
+ * Against a real host (any --url that is not this machine) it also checks what
+ * only a host can show: unknown URLs answer 404, every route answers a plain
+ * 200 with no redirect.
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { platform } from "node:process";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileFor, paths } from "./routes.mjs";
+import { NOT_FOUND, ROUTES as ROUTE_LIST, SITE_URL, fileFor } from "./routes.mjs";
+import { homeFaqs, offerings, profile, projects, services, studies } from "./content.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.some((a) => a === `--${name}`);
@@ -33,12 +53,44 @@ const opt = (name, fallback) => {
 };
 
 const WANT_SHOTS = flag("shots");
+const STATIC_ONLY = flag("static");
 const EXTERNAL_URL = opt("url", null);
-const BASE = EXTERNAL_URL ?? "http://127.0.0.1:4173";
+const BASE = (EXTERNAL_URL ?? "http://127.0.0.1:4173").replace(/\/+$/, "");
 const SHOT_DIR = opt("out", ".audit");
 const CDP_PORT = Number(opt("port", "9333"));
+const ONLY = opt("only", null);
 
-const ROUTES = paths();
+// Status codes and response headers mean nothing on `vite preview` or the dev
+// server (both answer 200 for everything), so those checks run only against a
+// real host. --live forces them, which is how the checks themselves are tested.
+const IS_THIS_MACHINE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(BASE);
+const LIVE = flag("live") || (Boolean(EXTERNAL_URL) && !IS_THIS_MACHINE);
+
+if (STATIC_ONLY && EXTERNAL_URL) {
+  console.error("--static reads the files in dist/ and cannot be combined with --url.");
+  process.exit(1);
+}
+
+/** Paths of the indexable routes. */
+const ROUTES = ROUTE_LIST.map((r) => r.path);
+
+/** Every page that gets rendered and checked: the routes, plus the 404 page. */
+const ALL_PAGES = [
+  ...ROUTE_LIST.map((r) => ({ path: r.path, kind: r.kind })),
+  { path: NOT_FOUND.path, kind: "notfound" }
+];
+
+// Taken without a leading slash ("work/jadoc-v3"): Git Bash rewrites an
+// argument that starts with one into a Windows path.
+const only = ONLY === null ? null : ONLY === "home" ? "/" : `/${ONLY.replace(/^\/+/, "")}`;
+const PAGES = ALL_PAGES.filter((p) => !only || p.path === only);
+if (!PAGES.length) {
+  console.error(
+    `--only=${ONLY} matches no page. Use "home", or one of:\n` +
+      ALL_PAGES.filter((p) => p.path !== "/").map((p) => `  ${p.path.slice(1)}`).join("\n")
+  );
+  process.exit(1);
+}
 
 const VIEWPORTS = [
   { name: "desktop", width: 1440, height: 900, mobile: false },
@@ -173,8 +225,6 @@ const COLLECT_TEXT = `(() => {
   return out;
 })()`;
 
-const SEO_LIMITS = { titleMax: 60, descMin: 120, descMax: 160 };
-
 const COLLECT_ANCHORS = `(() => {
   // Every same-page anchor must have a target on the page it renders on.
   // A bare "#work" in a header that also renders on /work/<slug> resolves to
@@ -202,26 +252,23 @@ const COLLECT_ANCHORS = `(() => {
   return { broken, internal: [...new Set(internal)], hashed, ids };
 })()`;
 
-const COLLECT_SEO = `(() => {
+/** The same shape readHead() produces from a file, so one set of checks
+ *  serves both the static HTML and the page after the app has booted. */
+const COLLECT_HEAD = `(() => {
   const meta = (sel, attr) => document.querySelector(sel)?.getAttribute(attr ?? 'content') ?? null;
-  let jsonLdTypes = [], jsonLdValid = true;
-  for (const el of document.querySelectorAll('script[type="application/ld+json"]')) {
-    try {
-      const parsed = JSON.parse(el.textContent);
-      const nodes = parsed['@graph'] ?? [parsed];
-      jsonLdTypes.push(...nodes.map(n => n['@type']).filter(Boolean));
-    } catch { jsonLdValid = false; }
-  }
   return {
     title: document.title,
     description: meta('meta[name=description]'),
+    robots: meta('meta[name=robots]'),
     canonical: meta('link[rel=canonical]', 'href'),
     ogTitle: meta('meta[property="og:title"]'),
     ogImage: meta('meta[property="og:image"]'),
     ogUrl: meta('meta[property="og:url"]'),
+    ogType: meta('meta[property="og:type"]'),
+    ogSiteName: meta('meta[property="og:site_name"]'),
     twitterCard: meta('meta[name="twitter:card"]'),
-    jsonLdTypes, jsonLdValid,
-    jsonLdBlocks: document.querySelectorAll('script[type="application/ld+json"]').length
+    jsonLd: [...document.querySelectorAll('script[type="application/ld+json"]')].map(el => el.textContent),
+    text: document.body.textContent
   };
 })()`;
 
@@ -229,44 +276,618 @@ const COLLECT_STRUCTURE = `(() => {
   const levels = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].map(h => Number(h.tagName[1]));
   const skips = [];
   levels.forEach((lvl, i) => { if (i && lvl - levels[i - 1] > 1) skips.push(levels[i - 1] + '->' + lvl); });
+  const ids = [...document.querySelectorAll('[id]')].map(el => el.id);
   return {
     h1Count: document.querySelectorAll('h1').length,
     headingSkips: skips,
     hasMain: !!document.querySelector('main'),
     hasHeader: !!document.querySelector('header'),
+    // A section without an id cannot be linked to, and misses the
+    // scroll-margin that keeps its heading clear of the fixed header.
+    sectionsWithoutId: document.querySelectorAll('main section:not([id])').length,
+    duplicateIds: [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))],
     imgsMissingAlt: [...document.querySelectorAll('img')].filter(i => !i.getAttribute('alt')).length,
     unlabelledLinks: [...document.querySelectorAll('a')]
       .filter(a => !a.textContent.trim() && !a.getAttribute('aria-label')).length,
     unlabelledButtons: [...document.querySelectorAll('button')]
       .filter(b => !b.textContent.trim() && !b.getAttribute('aria-label')).length,
-    overflowsX: document.documentElement.scrollWidth > window.innerWidth + 1,
-    title: document.title,
-    metaDescription: (document.querySelector('meta[name=description]') || {}).content || null
+    overflowsX: document.documentElement.scrollWidth > window.innerWidth + 1
   };
 })()`;
 
-// --- run --------------------------------------------------------------------
+// --- results ----------------------------------------------------------------
 
 const failures = [];
 const note = (msg) => failures.push(msg);
 
-// Titles, descriptions and canonicals must be unique across routes; duplicates
-// are the default failure of a client-rendered SPA and cost ranking.
-const seoSeen = { titles: new Set(), descriptions: new Set(), canonicals: new Set() };
+function finish() {
+  if (failures.length) {
+    console.error(`\nFAILED — ${failures.length} issue(s):\n`);
+    for (const f of failures) console.error(`  • ${f}`);
+    process.exit(1);
+  }
+  console.log("\nPASSED — no issues found.");
+  if (WANT_SHOTS && !STATIC_ONLY) console.log(`Screenshots written to ${SHOT_DIR}/`);
+  process.exit(0);
+}
 
-// Prerender check, read straight off disk. If this regresses, every per-page
-// title, description and JSON-LD block becomes invisible to any crawler that
-// does not execute JavaScript - which is the whole reason they exist.
-function checkPrerender() {
-  for (const route of ROUTES) {
-    const file = join("dist", fileFor(route));
-    let html;
+// --- what a crawler is served: one set of checks, two sources ----------------
+
+const SEO_LIMITS = { titleMax: 60, descMin: 120, descMax: 160 };
+
+/** The schema.org types each kind of page must describe itself with. */
+const EXPECTED_TYPES = {
+  home: ["WebSite", "ProfilePage", "Person"],
+  service: ["WebSite", "Person", "BreadcrumbList", "Service", "FAQPage"],
+  study: ["WebSite", "Person", "BreadcrumbList", "Article"]
+};
+
+const squash = (s) => s.replace(/\s+/g, " ").trim();
+
+const decode = (s) =>
+  s
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+
+/** Attributes of every <tag ...> in a piece of HTML, as plain objects. */
+function parseTags(html, tag) {
+  const out = [];
+  for (const m of html.matchAll(new RegExp(`<${tag}\\b([^>]*)>`, "gi"))) {
+    const attrs = {};
+    for (const a of m[1].matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) {
+      attrs[a[1].toLowerCase()] = decode(a[2] ?? "");
+    }
+    out.push(attrs);
+  }
+  return out;
+}
+
+const headOf = (html) => html.slice(0, Math.max(0, html.indexOf("</head>")));
+
+/** The text a reader (or a crawler that ignores markup) gets from a page. */
+function textOf(html) {
+  const body = html.slice(Math.max(0, html.indexOf("<body")));
+  return squash(
+    decode(
+      body
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+    )
+  );
+}
+
+/** Head tags of a prerendered file, in the shape COLLECT_HEAD returns. */
+function readHead(html) {
+  const head = headOf(html);
+  const metas = parseTags(head, "meta");
+  const links = parseTags(head, "link");
+  const meta = (key, value) => metas.find((m) => m[key] === value)?.content ?? null;
+  return {
+    title: decode(head.match(/<title>([^<]*)<\/title>/i)?.[1] ?? ""),
+    description: meta("name", "description"),
+    robots: meta("name", "robots"),
+    canonical: links.find((l) => l.rel === "canonical")?.href ?? null,
+    ogTitle: meta("property", "og:title"),
+    ogImage: meta("property", "og:image"),
+    ogUrl: meta("property", "og:url"),
+    ogType: meta("property", "og:type"),
+    ogSiteName: meta("property", "og:site_name"),
+    twitterCard: meta("name", "twitter:card"),
+    jsonLd: [
+      ...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)
+    ].map((m) => m[1])
+  };
+}
+
+/**
+ * Structured data has to be valid, complete for the kind of page, internally
+ * consistent, and about what the page visibly says. The last one is the rule
+ * search engines enforce: marking up text a reader cannot see is treated as
+ * spam, and it is exactly what happens if the questions are ever moved into a
+ * collapsed accordion that leaves the answers out of the markup.
+ */
+function checkStructuredData(where, blocks, page, url, text) {
+  const graphs = [];
+  for (const raw of blocks) {
     try {
-      html = readFileSync(file, "utf8");
+      graphs.push(JSON.parse(raw));
     } catch {
+      note(`${where}: malformed JSON-LD`);
+    }
+  }
+  const nodes = graphs.flatMap((g) => g["@graph"] ?? [g]);
+  if (!nodes.length) {
+    note(`${where}: no structured data`);
+    return;
+  }
+
+  const typesOf = (n) => [n["@type"]].flat().filter(Boolean);
+  const types = new Set(nodes.flatMap(typesOf));
+  for (const t of EXPECTED_TYPES[page.kind] ?? []) {
+    if (!types.has(t)) note(`${where}: structured data has no ${t}`);
+  }
+
+  // { "@id": "..." } on its own is a reference. A crawler reads one page at a
+  // time, so whatever it points at has to be defined on this page too.
+  const defined = new Set();
+  const referenced = new Set();
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.forEach(walk);
+    if (!value || typeof value !== "object") return;
+    const keys = Object.keys(value);
+    if (value["@id"]) (keys.length === 1 ? referenced : defined).add(value["@id"]);
+    for (const k of keys) walk(value[k]);
+  };
+  nodes.forEach(walk);
+  for (const id of referenced) {
+    if (!defined.has(id)) note(`${where}: structured data refers to ${id}, which this page does not define`);
+  }
+
+  const byType = (t) => nodes.find((n) => typesOf(n).includes(t));
+  const visible = (s) => text.includes(squash(String(s)));
+
+  const person = byType("Person");
+  if (person && !person.name) note(`${where}: the Person has no name`);
+
+  const profilePage = byType("ProfilePage");
+  if (profilePage && (!person || profilePage.mainEntity?.["@id"] !== person["@id"])) {
+    note(`${where}: the ProfilePage's mainEntity is not the Person`);
+  }
+
+  const article = byType("Article");
+  if (article) {
+    for (const key of ["headline", "image", "datePublished", "dateModified", "author"]) {
+      if (!article[key]) note(`${where}: the Article has no ${key}`);
+    }
+    if (article.headline && !visible(article.headline)) {
+      note(`${where}: the Article headline "${article.headline}" is not in the page's text`);
+    }
+  }
+
+  const faq = byType("FAQPage");
+  if (faq) {
+    const questions = [faq.mainEntity].flat().filter(Boolean);
+    if (!questions.length) note(`${where}: the FAQPage lists no questions`);
+    for (const q of questions) {
+      const answer = q.acceptedAnswer?.text;
+      if (!q.name || !answer) {
+        note(`${where}: an FAQ entry is missing its question or its answer`);
+      } else if (!visible(q.name) || !visible(answer)) {
+        note(`${where}: FAQ "${q.name.slice(0, 60)}" is in the structured data but not in the page's text`);
+      }
+    }
+  }
+
+  const crumbs = byType("BreadcrumbList");
+  if (crumbs) {
+    const items = [crumbs.itemListElement].flat().filter(Boolean);
+    items.forEach((item, i) => {
+      if (item.position !== i + 1 || !item.name || !item.item) {
+        note(`${where}: breadcrumb item ${i + 1} is incomplete or out of order`);
+      }
+    });
+    if (!items.length || items[items.length - 1].item !== url) {
+      note(`${where}: the breadcrumb trail does not end at this page`);
+    }
+  }
+
+  // A region named only in the markup is a claim the page itself never makes.
+  const regions = new Set();
+  const collect = (value) => {
+    if (Array.isArray(value)) return value.forEach(collect);
+    if (!value || typeof value !== "object") return;
+    for (const [key, inner] of Object.entries(value)) {
+      if (key === "areaServed") [inner].flat().forEach((r) => typeof r === "string" && regions.add(r));
+      else collect(inner);
+    }
+  };
+  nodes.forEach(collect);
+  for (const region of regions) {
+    if (!visible(region)) {
+      note(`${where}: structured data names "${region}" as an area served, but the page's text does not`);
+    }
+  }
+}
+
+/**
+ * Everything in <head> that decides whether, and how, a page is indexed and
+ * previewed. `text` is the page's visible text, for the structured-data check.
+ */
+function checkHead(where, head, page, text) {
+  if (!head.title) note(`${where}: empty <title>`);
+  else if (head.title.length > SEO_LIMITS.titleMax)
+    note(`${where}: title ${head.title.length} chars (max ${SEO_LIMITS.titleMax}, truncates in results)`);
+
+  // The not-found page must keep itself out of every index, and must not
+  // carry anything that belongs to a real page.
+  if (page.kind === "notfound") {
+    if (!/\bnoindex\b/.test(head.robots ?? "")) note(`${where}: the not-found page is not marked noindex`);
+    if (head.canonical) note(`${where}: the not-found page has a canonical link (${head.canonical})`);
+    if (head.ogUrl) note(`${where}: the not-found page has an og:url (${head.ogUrl})`);
+    if (head.jsonLd.length) note(`${where}: the not-found page carries structured data`);
+    return;
+  }
+
+  if (!head.description) note(`${where}: no meta description`);
+  else if (head.description.length > SEO_LIMITS.descMax)
+    note(`${where}: description ${head.description.length} chars (max ${SEO_LIMITS.descMax}, truncates)`);
+  else if (head.description.length < SEO_LIMITS.descMin)
+    note(`${where}: description ${head.description.length} chars (min ${SEO_LIMITS.descMin}, wastes the slot)`);
+
+  if (!head.robots) note(`${where}: no robots meta tag`);
+  else if (/\b(noindex|none)\b/.test(head.robots))
+    note(`${where}: robots is "${head.robots}", so the page will drop out of search`);
+
+  const url = SITE_URL + page.path;
+  if (!head.canonical) note(`${where}: no canonical link`);
+  else if (head.canonical !== url) note(`${where}: canonical is ${head.canonical}, expected ${url}`);
+
+  if (!head.ogTitle || !head.ogImage || !head.ogUrl)
+    note(`${where}: incomplete Open Graph tags (link previews will be blank)`);
+  else if (head.ogUrl !== url) note(`${where}: og:url is ${head.ogUrl}, expected ${url}`);
+  if (!head.ogType) note(`${where}: no og:type`);
+  if (!head.ogSiteName) note(`${where}: no og:site_name`);
+  if (head.twitterCard === "summary_large_image" && !head.ogImage)
+    note(`${where}: twitter:card promises a large image but none is set`);
+
+  checkStructuredData(where, head.jsonLd, page, url, text);
+}
+
+// --- checks on the files in dist/ ---------------------------------------------
+
+const read = (file) => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+};
+
+const isIsoDate = (s) =>
+  typeof s === "string" &&
+  /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+  !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) &&
+  new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+
+// "Not in the future", with a day of slack: the dates are written in the
+// owner's local time, which runs ahead of the UTC clock this compares against.
+const LATEST_DATE = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+/**
+ * The dates in the content feed the sitemap, the structured data and the
+ * "Updated" line on each page. A wrong one is published in all three places.
+ */
+function checkContentDates() {
+  const entries = [
+    ["the home page (profile.updated)", profile.updated, profile.updated],
+    ...services.map((s) => [`service "${s.slug}"`, s.published, s.updated]),
+    ...studies.map((p) => [`case study "${p.slug}"`, p.study.published, p.study.updated])
+  ];
+  for (const [what, published, updated] of entries) {
+    for (const [field, value] of [["published", published], ["updated", updated]]) {
+      if (!isIsoDate(value)) note(`${what}: ${field} date "${value}" is not a real YYYY-MM-DD date`);
+      else if (value > LATEST_DATE) note(`${what}: ${field} date ${value} is in the future`);
+    }
+    if (isIsoDate(published) && isIsoDate(updated) && updated < published) {
+      note(`${what}: updated (${updated}) is earlier than published (${published})`);
+    }
+  }
+}
+
+/** Lower-case words with the punctuation taken off, for comparing wording. */
+const wordsOf = (text) =>
+  text
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ""))
+    .filter(Boolean);
+
+/** How many words in a row two passages may share before it counts as repeating. */
+const SHARED_RUN = 8;
+
+/**
+ * Words that say nothing about the work. No page here needs one, and a page
+ * that collects them reads as written by nobody in particular. Kept to the
+ * ones with no honest technical use, so the check never argues with a
+ * sentence that means something.
+ */
+const STOCK_PHRASES = [
+  /cutting[- ]edge/i,
+  /state[- ]of[- ]the[- ]art/i,
+  /game[- ]chang/i,
+  /\bseamless/i,
+  /\bleverag/i,
+  /\bunlock/i,
+  /\brevolutioni[sz]/i,
+  /world[- ]class/i,
+  /best[- ]in[- ]class/i,
+  /next[- ]generation/i,
+  /in today's/i,
+  /fast[- ]paced/i,
+  /ever[- ](evolving|changing)/i,
+  /\bdelve/i,
+  /harness the power/i,
+  /look no further/i,
+  /to the next level/i,
+  /tailored solution/i,
+  /\bempower/i,
+  /\bsupercharg/i,
+  /\bsynerg/i,
+  /\bholistic/i,
+  /\bpassionate/i
+];
+
+/**
+ * The copy must not repeat itself.
+ *
+ * A sentence that turns up on two pages is boilerplate to a reader and
+ * duplicate content to a search engine, and a set of pages that share their
+ * paragraphs is what a "scaled content" filter is built to find. So every
+ * passage is compared with every other: the opening, sections, deliverables
+ * and answers of each service, each case study, and the home page's own text.
+ * A project's one-line summary counts too, because it is printed wherever the
+ * project is listed. The fix is to say the thing once and link, not to reword
+ * it.
+ */
+function checkCopy() {
+  const units = [];
+  const unit = (group, where, text, teaser = false) =>
+    units.push({ group, where, teaser, words: wordsOf(text) });
+  // Everything a reader sees, for the stock-phrase check.
+  const prose = [];
+  const say = (where, ...texts) => texts.filter(Boolean).forEach((text) => prose.push({ where, text }));
+  // Every question, and the page that asks it.
+  const questions = [];
+
+  for (const s of services) {
+    const group = `service:${s.slug}`;
+    const at = (part) => `service "${s.slug}" (${part})`;
+    unit(group, at("opening"), s.lead);
+    say(at("titles"), s.title, s.seoTitle, s.metaDescription);
+    say(at("opening"), s.lead);
+    for (const section of s.sections) {
+      say(at(section.heading), section.heading);
+      for (const paragraph of section.body) {
+        unit(group, at(section.heading), paragraph);
+        say(at(section.heading), paragraph);
+      }
+    }
+    for (const item of s.deliverables) {
+      unit(group, at("what you get"), item);
+      say(at("what you get"), item);
+    }
+    for (const faq of s.faqs) {
+      unit(group, at(`"${faq.q}"`), faq.a);
+      say(at(`"${faq.q}"`), faq.q, faq.a);
+      questions.push({ where: `service "${s.slug}"`, q: faq.q });
+    }
+  }
+
+  for (const p of projects) {
+    const group = `project:${p.slug}`;
+    // A teaser may quote the study it leads to; nothing else may quote it.
+    unit(group, `project "${p.slug}" (summary)`, p.summary, true);
+    say(`project "${p.slug}"`, p.title, p.summary);
+    if (!p.study) continue;
+    const at = (part) => `case study "${p.slug}" (${part})`;
+    unit(group, at("opening"), p.study.plain);
+    say(at("titles"), p.study.seoTitle, p.study.metaDescription, p.study.plain, p.study.caveat);
+    for (const section of p.study.sections) {
+      say(at(section.heading), section.heading);
+      for (const paragraph of section.body) {
+        unit(group, at(section.heading), paragraph);
+        say(at(section.heading), paragraph);
+      }
+    }
+    if (p.study.caveat) unit(group, at("scope and limits"), p.study.caveat);
+  }
+
+  for (const faq of homeFaqs) {
+    unit("home", `home page ("${faq.q}")`, faq.a);
+    say(`home page ("${faq.q}")`, faq.q, faq.a);
+    questions.push({ where: "the home page", q: faq.q });
+  }
+  for (const o of offerings) {
+    unit("home", `home page ("${o.area}")`, o.text);
+    say(`home page ("${o.area}")`, o.area, o.unit, o.text);
+  }
+  say("profile", profile.statement, profile.summary);
+
+  // Shared wording. Each pair of passages is reported once, with the whole
+  // run they have in common.
+  const firstSeen = new Map();
+  const reported = new Set();
+  units.forEach((b, bi) => {
+    for (let at = 0; at + SHARED_RUN <= b.words.length; at++) {
+      const run = b.words.slice(at, at + SHARED_RUN).join(" ");
+      const hit = firstSeen.get(run);
+      if (!hit) {
+        firstSeen.set(run, { index: bi, at });
+        continue;
+      }
+      const a = units[hit.index];
+      if (hit.index === bi || reported.has(`${hit.index}|${bi}`)) continue;
+      if ((a.teaser || b.teaser) && a.group === b.group) continue;
+      reported.add(`${hit.index}|${bi}`);
+      let length = SHARED_RUN;
+      while (a.words[hit.at + length] !== undefined && a.words[hit.at + length] === b.words[at + length]) length++;
+      note(`copy: ${a.where} and ${b.where} both say "${b.words.slice(at, at + length).join(" ")}"`);
+    }
+  });
+
+  const asked = new Map();
+  for (const { where, q } of questions) {
+    const key = wordsOf(q).join(" ");
+    if (asked.has(key)) note(`copy: the question "${q}" is asked on ${asked.get(key)} and again on ${where}`);
+    else asked.set(key, where);
+  }
+
+  for (const { where, text } of prose) {
+    const hit = STOCK_PHRASES.map((re) => text.match(re)).find(Boolean);
+    if (hit) note(`copy: ${where} uses the stock phrase "${hit[0]}"`);
+  }
+
+  console.log(`  checked ${units.length} passages of copy for repeated wording and stock phrases`);
+}
+
+/**
+ * The site's address is written in one file. Every canonical link, sitemap
+ * entry and link preview is built from it, so a second copy anywhere is a
+ * place that keeps pointing at the old domain after a move.
+ */
+function checkSiteAddress() {
+  const home = "src/data/profile.ts";
+  if (!/^https:\/\/[a-z0-9.-]+$/.test(SITE_URL)) {
+    note(`${home}: site.url is "${SITE_URL}"; it must be https://<domain> with no path and no trailing slash`);
+    return;
+  }
+  const host = new URL(SITE_URL).hostname;
+  const isText = /\.(ts|tsx|js|mjs|json|html|css|toml|txt|xml|sh|svg|md|webmanifest)$/;
+  const walk = (dir) =>
+    existsSync(dir)
+      ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+          entry.isDirectory() ? walk(`${dir}/${entry.name}`) : [`${dir}/${entry.name}`]
+        )
+      : [];
+  const files = ["index.html", "netlify.toml", "README.md", ...walk("src"), ...walk("scripts"), ...walk("public")];
+  for (const file of files) {
+    if (file === home || !isText.test(file)) continue;
+    if ((read(file) ?? "").includes(host)) {
+      note(`${file}: contains the site's address (${host}). It is written once, in ${home}; read it from there`);
+    }
+  }
+}
+
+/** Width and height of a JPEG, read from its start-of-frame header. */
+function jpegSize(buf) {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) return null;
+    const marker = buf[i + 1];
+    // SOF0-SOF15 carry the frame size; C4, C8 and CC share the range but do not.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+    }
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+/** A link-preview image must exist, and be the size every page declares. */
+function checkCardImage(url) {
+  if (!url.startsWith(`${SITE_URL}/`)) {
+    note(`link preview: ${url} is not on ${SITE_URL}`);
+    return;
+  }
+  const file = join("dist", url.slice(SITE_URL.length));
+  if (!existsSync(file)) {
+    note(`link preview: ${url} is not in the build (${file} missing)`);
+    return;
+  }
+  const size = jpegSize(readFileSync(file));
+  if (!size) note(`link preview: ${file} is not a JPEG (several platforms reject other formats)`);
+  else if (size.width !== 1200 || size.height !== 630)
+    note(`link preview: ${file} is ${size.width}x${size.height}, but every page declares 1200x630`);
+}
+
+/** sitemap.xml, robots.txt, llms.txt, and the absence of a history fallback. */
+function checkSiteFiles() {
+  // The sitemap lists exactly the routes: nothing missing, nothing extra.
+  const sitemap = read("dist/sitemap.xml");
+  if (sitemap === null) {
+    note("sitemap.xml: missing from the build");
+  } else {
+    const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    const expected = ROUTES.map((r) => SITE_URL + r);
+    for (const url of expected) if (!locs.includes(url)) note(`sitemap.xml: ${url} is missing`);
+    for (const url of locs) if (!expected.includes(url)) note(`sitemap.xml: lists ${url}, which is not a route`);
+    if (new Set(locs).size !== locs.length) note("sitemap.xml: lists a URL more than once");
+
+    const lastmods = [...sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)].map((m) => m[1]);
+    if (lastmods.length !== locs.length) note("sitemap.xml: not every URL has a <lastmod>");
+    for (const date of lastmods) {
+      if (!isIsoDate(date)) note(`sitemap.xml: <lastmod> "${date}" is not a real YYYY-MM-DD date`);
+      else if (date > LATEST_DATE) note(`sitemap.xml: <lastmod> ${date} is in the future`);
+    }
+  }
+
+  const robots = read("dist/robots.txt");
+  if (robots === null) {
+    note("robots.txt: missing from the build");
+  } else {
+    if (!robots.includes(`Sitemap: ${SITE_URL}/sitemap.xml`))
+      note("robots.txt: no Sitemap line pointing at this site's sitemap");
+    // "Disallow: /" with nothing after the slash shuts out whoever it applies
+    // to. There is no crawler this site wants to shut out.
+    if (/^\s*Disallow:\s*\/\s*$/im.test(robots))
+      note('robots.txt: a "Disallow: /" rule blocks crawlers from the whole site');
+  }
+
+  // llms.txt may only point at pages that exist.
+  const llms = read("dist/llms.txt");
+  if (llms === null) {
+    note("llms.txt: missing from the build");
+  } else {
+    for (const m of llms.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)) {
+      if (!m[1].startsWith(SITE_URL)) continue;
+      const path = m[1].slice(SITE_URL.length).split("#")[0] || "/";
+      if (!ROUTES.includes(path) && !existsSync(join("dist", path)))
+        note(`llms.txt: links to ${m[1]}, which is neither a route nor a file in the build`);
+    }
+  }
+  if (!existsSync("dist/llms-full.txt")) note("llms-full.txt: missing from the build");
+
+  // A "/* /index.html 200" rewrite answers every unknown URL with the home
+  // page and a 200: a soft 404. Every real page is a file, so nothing needs it.
+  const rewrite = /^\s*\/\*\s+\/(index\.html)?\s+200\b/m;
+  for (const file of ["public/_redirects", "dist/_redirects"]) {
+    if (rewrite.test(read(file) ?? ""))
+      note(`${file}: the "/* /index.html 200" rewrite turns every unknown URL into a soft 404`);
+  }
+  const toml = read("netlify.toml") ?? "";
+  for (const block of toml.split(/^\s*\[\[redirects\]\]\s*$/m).slice(1)) {
+    const rule = block.split(/^\s*\[/m)[0];
+    if (/^\s*from\s*=\s*"\/\*"/m.test(rule) && /^\s*status\s*=\s*200\b/m.test(rule))
+      note('netlify.toml: a "/*" rewrite with status 200 turns every unknown URL into a soft 404');
+  }
+
+  // Fonts are served from this site. A stylesheet that goes back to Google's
+  // font service adds a render-blocking request to another origin, and hands
+  // every visitor's IP address to a third party.
+  const cssDir = "dist/assets";
+  for (const name of existsSync(cssDir) ? readdirSync(cssDir) : []) {
+    if (name.endsWith(".css") && /fonts\.(googleapis|gstatic)\.com/.test(read(join(cssDir, name)) ?? ""))
+      note(`${cssDir}/${name}: loads fonts from Google's font service`);
+  }
+
+  console.log("  checked sitemap.xml, robots.txt, llms.txt and the host configuration");
+}
+
+/**
+ * The prerendered HTML, read straight off disk. This is what any crawler that
+ * does not execute JavaScript is served, which includes most AI crawlers. If
+ * it regresses, every per-page title, description and JSON-LD block becomes
+ * invisible to them - which is the whole reason they exist.
+ */
+function checkPrerendered() {
+  const inbound = new Map(ROUTES.map((r) => [r, new Set()]));
+  const images = new Set();
+
+  for (const page of ALL_PAGES) {
+    const route = page.path;
+    const file = join("dist", fileFor(route));
+    const html = read(file);
+    if (html === null) {
       note(`${route}: not prerendered (${file} missing)`);
       continue;
     }
+
     // An unrendered shell is the empty root div and nothing else.
     if (/<div id="root">\s*<\/div>/.test(html)) {
       note(`${route}: prerendered file contains an empty root div`);
@@ -274,24 +895,120 @@ function checkPrerender() {
     if (!/<h1[\s>]/.test(html)) {
       note(`${route}: prerendered HTML has no <h1>`);
     }
-    const words = html
-      .replace(/<script[\s\S]*?<\/script>/g, " ")
-      .replace(/<style[\s\S]*?<\/style>/g, " ")
-      .replace(/<[^>]+>/g, " ")
-      .split(/\s+/)
-      .filter(Boolean).length;
-    if (words < 120) {
+    const text = textOf(html);
+    const words = text.split(" ").filter(Boolean).length;
+    if (page.kind !== "notfound" && words < 120) {
       note(`${route}: prerendered HTML has only ${words} words of text`);
     }
     // A baked-in theme class flashes the wrong colours for the opposite preference.
     if (/<html[^>]*class="[^"]*(light|dark)/.test(html.slice(0, 600))) {
       note(`${route}: a theme class is baked into the prerendered <html>`);
     }
+
+    // Nothing a page needs comes from another site: no script, stylesheet,
+    // font, image or frame. Each one is a request that can block or slow the
+    // first paint, and it hands the visitor's IP address to a third party,
+    // which in the EU is a question of consent. (Visit counting, if switched
+    // on, is added by script on the live address only: src/lib/analytics.ts.)
+    const loaded = [
+      ...parseTags(html, "script").map((t) => t.src),
+      ...parseTags(html, "img").map((t) => t.src),
+      ...parseTags(html, "iframe").map((t) => t.src),
+      ...parseTags(html, "link")
+        .filter((l) => /\b(stylesheet|preload|modulepreload|preconnect|dns-prefetch|icon)\b/.test(l.rel ?? ""))
+        .map((l) => l.href)
+    ].filter((u) => u && /^(https?:)?\/\//.test(u) && !u.startsWith(`${SITE_URL}/`));
+    for (const url of new Set(loaded)) note(`${route}: loads ${url} from another site`);
+
+    // Without a preload the browser only finds the font files after it has
+    // downloaded and parsed the stylesheet, and the first paint is in a
+    // fallback font that then swaps.
+    const preloads = parseTags(headOf(html), "link").filter((l) => l.rel === "preload" && l.as === "font");
+    if (!preloads.length) note(`${route}: no font is preloaded`);
+    for (const l of preloads) {
+      if (!existsSync(join("dist", l.href))) note(`${route}: preloads ${l.href}, which is not in the build`);
+    }
+
+    const head = readHead(html);
+    checkHead(`${route} (static HTML)`, head, page, text);
+    if (head.ogImage) images.add(head.ogImage);
+
+    for (const a of parseTags(html, "a")) {
+      if (!a.href || !a.href.startsWith("/") || a.href.startsWith("//")) continue;
+      const target = a.href.split("#")[0] || "/";
+      if (target !== route) inbound.get(target)?.add(route);
+    }
   }
-  console.log(`  checked prerendered HTML for ${ROUTES.length} routes`);
+
+  // A page nothing links to is found only through the sitemap, is crawled
+  // rarely, and inherits no standing from the rest of the site.
+  for (const [route, from] of inbound) {
+    if (route !== "/" && from.size === 0) note(`${route}: no other page links to it (an orphan)`);
+  }
+
+  for (const url of images) checkCardImage(url);
+
+  console.log(`  checked prerendered HTML for ${ALL_PAGES.length} pages`);
 }
 
+/** Status codes and headers: only a real host can get these wrong. */
+async function checkHost() {
+  const get = (path) => fetch(BASE + path, { redirect: "manual" });
+
+  const unknown = await get("/audit-no-such-page");
+  if (unknown.status !== 404)
+    note(`host: an unknown URL answers ${unknown.status}, not 404 (a soft 404)`);
+
+  for (const route of ROUTES) {
+    const res = await get(route);
+    const location = res.headers.get("location");
+    if (res.status !== 200)
+      note(`host: ${route} answers ${res.status}${location ? ` (redirects to ${location})` : ""}, expected a plain 200`);
+    // Deploy previews are marked noindex on purpose (scripts/netlify-build.sh).
+    // On the production address that header would take the site out of search.
+    if (BASE === SITE_URL && /noindex/i.test(res.headers.get("x-robots-tag") ?? ""))
+      note(`host: ${route} is served with "X-Robots-Tag: noindex"`);
+  }
+
+  for (const file of ["/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt"]) {
+    const res = await get(file);
+    if (res.status !== 200) note(`host: ${file} answers ${res.status}`);
+  }
+
+  console.log("  checked status codes and headers on the host");
+}
+
+// --- run --------------------------------------------------------------------
+
+console.log(`Auditing ${EXTERNAL_URL ? BASE : "dist/"}\n`);
+
+if (!EXTERNAL_URL) {
+  if (!existsSync("dist/index.html")) {
+    console.error("dist/index.html is missing. Run `npm run build` first.");
+    process.exit(1);
+  }
+  checkContentDates();
+  checkCopy();
+  checkSiteAddress();
+  checkSiteFiles();
+  checkPrerendered();
+}
+
+if (STATIC_ONLY) finish();
+
+// Titles, descriptions and canonicals must be unique across routes; duplicates
+// are the default failure of a client-rendered SPA and cost ranking.
+const seoSeen = { titles: new Set(), descriptions: new Set(), canonicals: new Set() };
+
 let preview = null;
+let chrome = null;
+const cleanup = () => {
+  try { chrome?.kill(); } catch {}
+  try { preview?.kill(); } catch {}
+};
+process.on("exit", cleanup);
+process.on("SIGINT", () => { cleanup(); process.exit(130); });
+
 if (!EXTERNAL_URL) {
   // Invoke vite's entry through this Node binary rather than `npx ... shell:true`,
   // which Node flags as a deprecation because args are concatenated unescaped.
@@ -302,7 +1019,6 @@ if (!EXTERNAL_URL) {
   );
   if (!(await waitForHttp(BASE))) {
     console.error("vite preview did not come up. Run `npm run build` first.");
-    preview.kill();
     process.exit(1);
   }
 } else if (!(await waitForHttp(BASE, 4))) {
@@ -310,7 +1026,9 @@ if (!EXTERNAL_URL) {
   process.exit(1);
 }
 
-const chrome = spawn(
+if (LIVE) await checkHost();
+
+chrome = spawn(
   findChrome(),
   [
     "--headless=new",
@@ -325,16 +1043,8 @@ const chrome = spawn(
   { stdio: "ignore" }
 );
 
-const cleanup = () => {
-  try { chrome.kill(); } catch {}
-  try { preview?.kill(); } catch {}
-};
-process.on("exit", cleanup);
-process.on("SIGINT", () => { cleanup(); process.exit(130); });
-
 if (!(await waitForHttp(`http://127.0.0.1:${CDP_PORT}/json/version`))) {
   console.error("Chrome did not expose a debugging port.");
-  cleanup();
   process.exit(1);
 }
 
@@ -385,17 +1095,14 @@ async function screenshot(name) {
   writeFileSync(`${SHOT_DIR}/${name}.png`, Buffer.from(data, "base64"));
 }
 
-console.log(`Auditing ${BASE}\n`);
-
-if (!EXTERNAL_URL) checkPrerender();
-
 // Filled per route, then used to check "/<path>#<id>" links once every route's
 // ids are known. Keyed by route + href so a header link is reported once per
 // page rather than once per theme and viewport.
 const idsByRoute = new Map();
 const hashLinks = new Map();
 
-for (const route of ROUTES) {
+for (const page of PAGES) {
+  const route = page.path;
   for (const theme of ["light", "dark"]) {
     for (const view of VIEWPORTS) {
       const label = `${route} ${theme} ${view.name}`;
@@ -434,39 +1141,26 @@ for (const route of ROUTES) {
 
       const s = await evaluate(COLLECT_STRUCTURE);
       if (view.name === "desktop" && theme === "light") {
-        const seo = await evaluate(COLLECT_SEO);
+        // The same head checks the static HTML went through, now on the page
+        // as a browser (or Googlebot, which renders) ends up with it.
+        const head = await evaluate(COLLECT_HEAD);
+        checkHead(route, head, page, squash(head.text));
 
-        if (seo.title.length > SEO_LIMITS.titleMax)
-          note(`${route}: title ${seo.title.length} chars (max ${SEO_LIMITS.titleMax}, truncates in results)`);
-        if (!seo.description)
-          note(`${route}: no meta description`);
-        else if (seo.description.length > SEO_LIMITS.descMax)
-          note(`${route}: description ${seo.description.length} chars (max ${SEO_LIMITS.descMax}, truncates)`);
-        else if (seo.description.length < SEO_LIMITS.descMin)
-          note(`${route}: description ${seo.description.length} chars (min ${SEO_LIMITS.descMin}, wastes the slot)`);
+        if (page.kind !== "notfound") {
+          if (seoSeen.titles.has(head.title)) note(`${route}: duplicate title "${head.title}"`);
+          seoSeen.titles.add(head.title);
+          if (head.description && seoSeen.descriptions.has(head.description))
+            note(`${route}: duplicate meta description`);
+          if (head.description) seoSeen.descriptions.add(head.description);
+          if (seoSeen.canonicals.has(head.canonical)) note(`${route}: duplicate canonical ${head.canonical}`);
+          seoSeen.canonicals.add(head.canonical);
+        }
 
-        if (!seo.canonical) note(`${route}: no canonical link`);
-        if (!seo.ogTitle || !seo.ogImage || !seo.ogUrl)
-          note(`${route}: incomplete Open Graph tags (link previews will be blank)`);
-        if (seo.twitterCard === "summary_large_image" && !seo.ogImage)
-          note(`${route}: twitter:card promises a large image but none is set`);
-        if (!seo.jsonLdValid) note(`${route}: malformed JSON-LD`);
-        if (!seo.jsonLdTypes.length) note(`${route}: no structured data`);
-
-        if (seoSeen.titles.has(seo.title)) note(`${route}: duplicate title "${seo.title}"`);
-        seoSeen.titles.add(seo.title);
-        if (seo.description && seoSeen.descriptions.has(seo.description))
-          note(`${route}: duplicate meta description`);
-        if (seo.description) seoSeen.descriptions.add(seo.description);
-        if (seoSeen.canonicals.has(seo.canonical)) note(`${route}: duplicate canonical ${seo.canonical}`);
-        seoSeen.canonicals.add(seo.canonical);
-      }
-      if (view.name === "desktop" && theme === "light") {
         if (s.h1Count !== 1) note(`${route}: ${s.h1Count} <h1> elements (expected exactly 1)`);
         if (s.headingSkips.length) note(`${route}: heading level skips ${s.headingSkips.join(", ")}`);
         if (!s.hasMain) note(`${route}: no <main> landmark`);
-        if (!s.title) note(`${route}: empty <title>`);
-        if (!s.metaDescription) note(`${route}: no meta description`);
+        if (s.sectionsWithoutId) note(`${route}: ${s.sectionsWithoutId} <section>(s) without an id`);
+        if (s.duplicateIds.length) note(`${route}: duplicate id(s) ${s.duplicateIds.join(", ")}`);
       }
       if (s.imgsMissingAlt) note(`${label}: ${s.imgsMissingAlt} image(s) without alt`);
       if (s.unlabelledLinks) note(`${label}: ${s.unlabelledLinks} link(s) with no accessible name`);
@@ -490,29 +1184,36 @@ for (const { route, href, text } of hashLinks.values()) {
   }
 }
 
-// The toggle must switch on the FIRST click for a visitor whose OS is dark.
-// Comparing `theme` instead of `resolvedTheme` makes that click a no-op.
-await setViewport(VIEWPORTS[0]);
-await setTheme("dark");
-await visit("/");
-await evaluate("try { localStorage.removeItem('theme') } catch {}");
-await visit("/");
-const before = await evaluate("document.documentElement.className");
-await evaluate(`document.querySelector('[aria-label^="Switch to"]')?.click()`);
-await sleep(500);
-const after = await evaluate("document.documentElement.className");
-if (!before.includes("dark")) note(`theme: dark OS did not render dark (got "${before}")`);
-if (before === after) note(`theme: first toggle click did nothing (stayed "${after}")`);
-console.log("  checked theme toggle\n");
+if (!only) {
+  // An address that fits a route's pattern but names nothing ("/work/typo")
+  // must end up as the not-found page, noindex and all. Locally it is served
+  // the home page's HTML first, so this also proves that nothing of the home
+  // page's head survives underneath.
+  await setViewport(VIEWPORTS[0]);
+  await setTheme("light");
+  for (const path of ["/services/no-such-service", "/work/no-such-study", "/no-such-page"]) {
+    await visit(path);
+    const head = await evaluate(COLLECT_HEAD);
+    checkHead(`${path} (an address that does not exist)`, head, { path, kind: "notfound" }, "");
+    const heading = await evaluate("document.querySelector('h1')?.textContent ?? ''");
+    if (!/not found/i.test(heading)) note(`${path}: an address that does not exist did not render the not-found page`);
+  }
+  console.log("  checked addresses that do not exist");
 
-cleanup();
-
-if (failures.length) {
-  console.error(`FAILED — ${failures.length} issue(s):\n`);
-  for (const f of failures) console.error(`  • ${f}`);
-  process.exit(1);
+  // The toggle must switch on the FIRST click for a visitor whose OS is dark.
+  // Comparing `theme` instead of `resolvedTheme` makes that click a no-op.
+  await setTheme("dark");
+  await visit("/");
+  await evaluate("try { localStorage.removeItem('theme') } catch {}");
+  await visit("/");
+  const before = await evaluate("document.documentElement.className");
+  await evaluate(`document.querySelector('[aria-label^="Switch to"]')?.click()`);
+  await sleep(500);
+  const after = await evaluate("document.documentElement.className");
+  if (!before.includes("dark")) note(`theme: dark OS did not render dark (got "${before}")`);
+  if (before === after) note(`theme: first toggle click did nothing (stayed "${after}")`);
+  console.log("  checked theme toggle");
 }
 
-console.log("PASSED — no issues found.");
-if (WANT_SHOTS) console.log(`Screenshots written to ${SHOT_DIR}/`);
-process.exit(0);
+cleanup();
+finish();

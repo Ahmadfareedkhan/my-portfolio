@@ -1,6 +1,7 @@
-/* Fonts are loaded via preconnect + <link rel="stylesheet"> in index.html.
-   Do not reintroduce an @import here: it blocks font discovery until this
-   stylesheet has been downloaded and parsed. */
+/* Fonts are self-hosted: imported in src/main.tsx, bundled into this
+   stylesheet by Vite, and preloaded per page by scripts/prerender.mjs.
+   Do not add a remote @import or a Google Fonts link: either one puts a
+   third-party request in front of the first paint. */
 
 @tailwind base;
 @tailwind components;

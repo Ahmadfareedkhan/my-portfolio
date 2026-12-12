@@ -8,3 +8,38 @@
 [build.environment]
   # scripts/prerender.mjs uses Node's built-in WebSocket client (Node 22+).
   NODE_VERSION = "22"
+
+# There is deliberately no "/* /index.html 200" rewrite (it used to live in
+# public/_redirects). Every real page is a prerendered file, so nothing needs a
+# history fallback. With one in place, an unknown URL answered 200 with the
+# home page's HTML: a "soft 404", which a search engine either indexes as a
+# duplicate of the home page or learns to distrust. Without it, Netlify serves
+# dist/404.html with a real 404 status. `npm run audit` fails if the rewrite
+# comes back.
+
+# Fingerprinted build output (scripts, styles, fonts). The file name changes
+# whenever the content does, so a browser can keep it for a year.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "SAMEORIGIN"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+# Machine-readable summaries of the pages (see scripts/llms.mjs). They may be
+# fetched freely, but must not be indexed as duplicates of the pages themselves.
+[[headers]]
+  for = "/llms.txt"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+
+[[headers]]
+  for = "/llms-full.txt"
+  [headers.values]
+    X-Robots-Tag = "noindex"
