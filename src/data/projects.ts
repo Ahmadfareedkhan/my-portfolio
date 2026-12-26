@@ -5,7 +5,9 @@
  * Everything else appears in the plain "Also built" list. Guidance is 4-6
  * featured - past that the signal dilutes.
  *
- * A project with a `study` renders a case study page at /work/<slug>.
+ * A project with a `study` renders a case study page at /case-studies/<slug>/
+ * and appears on the case studies page. `slug` is that address: once it is
+ * live, changing it needs a line in scripts/moves.mjs.
  *
  * WRITING RULES
  * - `summary` and `study.plain` must be readable by a non-technical buyer.
@@ -40,13 +42,13 @@ export type CaseStudy = {
   /** One sentence, no jargon. What a non-technical client would tell a colleague. */
   plain: string;
   /**
-   * The <title>, before the site name is appended. Written in the words a
-   * buyer would type, which is a different job from the on-page heading:
-   * "Reading Construction Drawings" is the better headline, "AI Takeoff from
-   * Construction Drawings" is what someone searches for. With the site name it
-   * must fit in 60 characters; `npm run audit` fails the build if it does not.
+   * The complete <title>, written in the words a buyer would type, which is a
+   * different job from the on-page heading: "Reading Construction Drawings" is
+   * the better headline, "AI Takeoff from Construction Drawings" is what
+   * someone searches for. 60 characters at most; `npm run audit` fails the
+   * build if it is longer.
    */
-  seoTitle: string;
+  metaTitle: string;
   /**
    * The search-result snippet. 120-160 characters: shorter wastes the slot,
    * longer gets truncated mid-sentence. This is written to earn a click, which
@@ -91,7 +93,7 @@ export type Project = {
 
 export const projects: Project[] = [
   {
-    slug: "jadoc-v3",
+    slug: "job-ad-classification-at-scale",
     title: "Job Ad Classification at Scale",
     client: "Pearson, via TenX",
     year: "2026",
@@ -110,9 +112,9 @@ export const projects: Project[] = [
     study: {
       plain:
         "Employers describe the same job in a hundred different ways. This system reads any job advert and decides which standard occupation it actually is — across four countries and six hundred million adverts.",
-      seoTitle: "Classifying 600M Job Ads by Occupation",
+      metaTitle: "Classifying 600M Job Ads by Occupation | Pearson",
       metaDescription:
-        "How 600 million job adverts get sorted into standard occupations, and how a two-stage ranking pipeline cut the cost of a full run from $48K to $12K.",
+        "Two-stage ML pipeline for Pearson (via TenX) using Databricks, PySpark & FAISS. Boosted accuracy to 65.13% and cut run cost from $48K to $12K.",
       role: "Sole ML engineer, end to end",
       published: "2026-09-23",
       updated: "2026-09-23",
@@ -146,7 +148,7 @@ export const projects: Project[] = [
   },
 
   {
-    slug: "conversation-analysis",
+    slug: "ai-conversation-analysis-parents",
     title: "Conversation Analysis for Parents",
     client: "Child psychologist, private contract",
     year: "2026",
@@ -167,9 +169,9 @@ export const projects: Project[] = [
     study: {
       plain:
         "A psychologist wanted parents to understand their own conversations with their teenagers. You record a conversation; the app separates who said what, finds the moments that mattered, and suggests one evidence-based technique to try — always quoting the actual recording.",
-      seoTitle: "AI Conversation Analysis for Parents",
+      metaTitle: "AI Conversation Analysis for Parents | Case Study",
       metaDescription:
-        "An app that turns a recorded parent-teen conversation into feedback that quotes the recording and draws only on evidence-based CBT, DBT and family techniques.",
+        "AI app analyzing 1-hour parent-teen recordings using 50 evidence-based techniques and 19 psychology concepts on Next.js, FastAPI & AWS.",
       role: "Sole engineer, design through deployment",
       published: "2026-09-23",
       updated: "2026-09-23",
@@ -218,7 +220,7 @@ export const projects: Project[] = [
   },
 
   {
-    slug: "procurement-intelligence",
+    slug: "mcp-connector-sap-purchase-data",
     title: "Enterprise Knowledge Platform on MCP",
     client: "Industrial water-treatment group",
     year: "2026",
@@ -234,9 +236,9 @@ export const projects: Project[] = [
     study: {
       plain:
         "A procurement team had years of purchase history locked inside SAP, reachable only by people who knew how to query it. Now anyone can ask a normal question in their AI assistant and get real purchase orders back, with suppliers, currencies and dates.",
-      seoTitle: "MCP Connector for SAP Purchase Data",
+      metaTitle: "MCP Connector for SAP Purchase Data | Case Study",
       metaDescription:
-        "An agentic MCP connector that lets buyers ask for purchase history in plain language and get real purchase orders back in about three seconds.",
+        "Built an MCP server indexing 125K+ SAP purchase-order lines and 1.35M document chunks with 2.5–3.5s answers on AWS Lambda & OpenSearch.",
       role: "Engineer on the platform team",
       published: "2026-09-23",
       updated: "2026-12-12",
@@ -283,7 +285,7 @@ export const projects: Project[] = [
   },
 
   {
-    slug: "plan-takeoff",
+    slug: "ai-takeoff-construction-drawings",
     title: "Reading Construction Drawings",
     client: "Fence contractor, via AWS partner",
     year: "2026",
@@ -298,9 +300,9 @@ export const projects: Project[] = [
     study: {
       plain:
         "A fence contractor's estimators read construction drawings by hand to price a bid — slow, and easy to miss something. This reads the drawings and produces a structured takeoff they can check against their own.",
-      seoTitle: "AI Takeoff from Construction Drawings",
+      metaTitle: "AI Takeoff from Construction Drawings | Case Study",
       metaDescription:
-        "Reading construction drawings with AI: every fence run, gate and height listed with the sheet it came from, so an estimator can verify rather than trust.",
+        "Reads 25-sheet construction plan PDFs using Claude on AWS Bedrock and PDF tiling to list fence runs, gates, and heights at $1–$6 per plan set.",
       role: "Engineer, delivered through an AWS partner",
       published: "2026-09-23",
       updated: "2026-09-23",
@@ -341,7 +343,7 @@ export const projects: Project[] = [
   },
 
   {
-    slug: "tariff-classification",
+    slug: "ai-agent-hs-code-tariff-classification",
     title: "Automated Tariff Classification",
     client: "PwC, via TenX",
     year: "2026",
@@ -356,9 +358,9 @@ export const projects: Project[] = [
     study: {
       plain:
         "Every item crossing a border needs a tariff code: an HS code, or an HTS code in the United States. Getting it wrong is expensive. This reads the product information and proposes a code with its reasoning, so a specialist reviews instead of starting from scratch.",
-      seoTitle: "AI Agent for HS Code Classification",
+      metaTitle: "AI Agent for HS Code Classification | PwC Case Study",
       metaDescription:
-        "An agentic pipeline that proposes HS and HTS tariff codes along with its reasoning, cutting manual customs classification effort by roughly half.",
+        "Agentic workflow built for PwC (via TenX) using LangChain and OpenAI to propose HS/HTS tariff codes with reasoning, cutting manual effort by 50%.",
       role: "Associate data scientist",
       published: "2026-09-23",
       updated: "2026-12-07",
@@ -390,40 +392,43 @@ export const projects: Project[] = [
 
   // --- Not featured: rendered as a plain list. ---
   {
-    slug: "voice-companion",
+    slug: "real-time-voice-ai-companion",
     title: "Real-Time Voice Companion",
     client: "Independent founder, private contract",
     year: "2026",
     summary:
       "A companion you talk to rather than type at, built on a realtime speech model.",
     metrics: [],
-    stack: ["OpenAI Realtime", "Next.js", "Semantic VAD", "Netlify"],
+    stack: ["GPT-Live-1", "OpenAI Realtime", "WebRTC", "Next.js", "Netlify"],
     href: "https://angel-prototype.netlify.app",
     hrefLabel: "Live demo",
     featured: false,
     study: {
       plain:
         "Press one button and talk. It listens, thinks and answers out loud, with no typing and no menus.",
-      seoTitle: "Voice AI on the OpenAI Realtime API",
+      metaTitle: "Real-Time Voice AI Companion (OpenAI) | Case Study",
       metaDescription:
-        "A realtime voice companion on the OpenAI Realtime API, and why the fix for self-interruption turned out to be a simpler interface rather than a better setting.",
+        "Voice-first AI companion built on OpenAI's real-time voice models and Next.js. Why it kept cutting itself off mid-sentence, and the change that fixed it.",
       role: "Sole engineer",
       published: "2026-09-23",
-      updated: "2026-09-23",
+      updated: "2026-12-26",
       sections: [
         {
           heading: "The interesting problem",
           body: [
-            "Realtime voice is easy to demo and hard to make comfortable. The hardest issue here was self-interruption: the app's own voice coming out of a phone speaker was picked up by its own microphone, and the system treated that as the user interrupting.",
+            "Realtime voice is easy to demo and hard to make comfortable. The hardest issue here was that the app kept cutting itself off. Its microphone stays open while it speaks, and any sound that reached it was treated as the user interrupting.",
             "A cough in the room could stop it mid-sentence."
           ]
         },
         {
           heading: "What actually fixed it",
           body: [
-            "Several detection settings were tried — different voice-activity modes, sensitivity thresholds, and far-field noise reduction. Each reduced the problem; none removed it, because the microphone stays open while the model speaks and no server-side setting fully solves that.",
-            "The reliable fix was a mute control the user holds. Not clever, but it works every time, which the clever options did not.",
-            "That is worth stating plainly: the honest answer was a simpler interface, not a better parameter."
+            // Corrected 2026-12-26 from the project's history. The mute button
+            // went in on 4 September; the client still reported cut-offs on the
+            // 10th, and none after the change of model on the 11th.
+            "Tuning did not solve it: two kinds of voice detection, a higher volume threshold and far-field noise reduction were all tried. A mute button stopped the cut-offs whenever someone used it, and testers still ran into them.",
+            "The fix was a different kind of model. OpenAI released GPT-Live-1, which can listen and speak at the same time, and the app was running on it a day later with every detection setting removed.",
+            "The mute button is still there, for noisy rooms."
           ]
         }
       ],

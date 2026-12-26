@@ -1,3 +1,4 @@
+import { servicePath, studyPath } from "@/data/paths";
 import { offerings, profile, upworkLabel } from "@/data/profile";
 import { getProject } from "@/data/projects";
 
@@ -106,7 +107,7 @@ export function Intro() {
                 <li key={o.area} className="flex flex-col">
                   <h3 className="label">
                     <a
-                      href={`/services/${o.service}`}
+                      href={servicePath(o.service)}
                       className="group/service transition-colors hover:text-foreground"
                     >
                       {o.area}
@@ -127,7 +128,7 @@ export function Intro() {
                     // Inline, not flex: titles wrap in narrow columns, and a flex
                     // row pushes the arrow to the far edge instead of after the text.
                     <a
-                      href={`/work/${project.slug}`}
+                      href={studyPath(project.slug)}
                       className="group mt-auto pt-5 text-meta font-medium text-primary"
                     >
                       {project.title}

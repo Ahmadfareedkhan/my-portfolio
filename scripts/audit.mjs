@@ -8,7 +8,7 @@
  * Without rebuilding (after a build):
  *
  *   node scripts/audit.mjs --static                # only the checks that read dist/ (seconds, no Chrome)
- *   node scripts/audit.mjs --only=services/rag-development   # one page; "home" and "404" also work
+ *   node scripts/audit.mjs --only=rag-development-services    # one page; "home" and "404" also work
  *   node scripts/audit.mjs --url=http://127.0.0.1:8080       # a running dev server
  *   node scripts/audit.mjs --url=<the live address>          # the live site (site.url in src/data/profile.ts)
  *
@@ -29,21 +29,23 @@
  *     crawlers do not run JavaScript) and again after the app has booted
  *   - a sitemap, robots.txt or llms.txt that disagrees with the routes
  *   - an orphan page, a soft 404, anything a page loads from another site
+ *   - a page that moved without a redirect, or an old address still in use
  *   - copy that repeats itself: the same run of words in two places, a
  *     question asked on two pages, a stock marketing phrase
  *   - the site's address written anywhere but src/data/profile.ts
  *
  * Against a real host (any --url that is not this machine) it also checks what
  * only a host can show: unknown URLs answer 404, every route answers a plain
- * 200 with no redirect.
+ * 200 with no redirect, every page that moved answers a 301.
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { platform } from "node:process";
 import { join } from "node:path";
 import { NOT_FOUND, ROUTES as ROUTE_LIST, SITE_URL, fileFor } from "./routes.mjs";
-import { homeFaqs, offerings, profile, projects, services, site, studies } from "./content.mjs";
+import { homeFaqs, offerings, pages, posts, profile, projects, services, site, studies } from "./content.mjs";
+import { MOVED } from "./moves.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => args.some((a) => a === `--${name}`);
@@ -71,23 +73,24 @@ if (STATIC_ONLY && EXTERNAL_URL) {
   process.exit(1);
 }
 
-/** Paths of the indexable routes. */
+/** The address of every page. */
 const ROUTES = ROUTE_LIST.map((r) => r.path);
 
 /** Every page that gets rendered and checked: the routes, plus the 404 page. */
 const ALL_PAGES = [
-  ...ROUTE_LIST.map((r) => ({ path: r.path, kind: r.kind })),
+  ...ROUTE_LIST.map((r) => ({ path: r.path, kind: r.kind, noindex: r.noindex })),
   { path: NOT_FOUND.path, kind: "notfound" }
 ];
 
-// Taken without a leading slash ("work/jadoc-v3"): Git Bash rewrites an
-// argument that starts with one into a Windows path.
-const only = ONLY === null ? null : ONLY === "home" ? "/" : `/${ONLY.replace(/^\/+/, "")}`;
+// Taken without the slashes around it ("case-studies/<slug>"): Git Bash rewrites
+// an argument that starts with one into a Windows path.
+const named = ONLY?.replace(/^\/+|\/+$/g, "");
+const only = ONLY === null ? null : ALL_PAGES.find((p) => p.path.replace(/^\/|\/$/g, "") === (named === "home" ? "" : named))?.path ?? ONLY;
 const PAGES = ALL_PAGES.filter((p) => !only || p.path === only);
 if (!PAGES.length) {
   console.error(
     `--only=${ONLY} matches no page. Use "home", or one of:\n` +
-      ALL_PAGES.filter((p) => p.path !== "/").map((p) => `  ${p.path.slice(1)}`).join("\n")
+      ALL_PAGES.filter((p) => p.path !== "/").map((p) => `  ${p.path.replace(/^\/|\/$/g, "")}`).join("\n")
   );
   process.exit(1);
 }
@@ -227,8 +230,8 @@ const COLLECT_TEXT = `(() => {
 
 const COLLECT_ANCHORS = `(() => {
   // Every same-page anchor must have a target on the page it renders on.
-  // A bare "#work" in a header that also renders on /work/<slug> resolves to
-  // /work/<slug>#work, which exists nowhere and silently does nothing.
+  // A bare "#about" in a header that also renders on /blog/ resolves to
+  // /blog/#about, which exists nowhere and silently does nothing.
   const broken = [];
   for (const a of document.querySelectorAll('a[href]')) {
     const raw = a.getAttribute('href');
@@ -238,11 +241,11 @@ const COLLECT_ANCHORS = `(() => {
       broken.push({ href: raw, text: (a.textContent || '').trim().slice(0, 30) });
     }
   }
-  // Report internal links too, so a typo in a /work/<slug> path is visible.
+  // Report internal links too, so a typo in a page's address is visible.
   const internal = [...document.querySelectorAll('a[href^="/"]')]
     .map(a => a.getAttribute('href'))
     .filter(h => h && !h.startsWith('//'));
-  // Absolute links with a fragment ("/#work") are what the shared header uses,
+  // Absolute links with a fragment ("/#about") are what the shared header uses,
   // so the bare-hash check above never sees them. They are checked after every
   // route has rendered, against the ids on the route they point at.
   const hashed = [...document.querySelectorAll('a[href^="/"]')]
@@ -319,7 +322,10 @@ const SEO_LIMITS = { titleMax: 60, descMin: 120, descMax: 160 };
 const EXPECTED_TYPES = {
   home: ["WebSite", "ProfilePage", "Person"],
   service: ["WebSite", "Person", "BreadcrumbList", "Service", "FAQPage"],
-  study: ["WebSite", "Person", "BreadcrumbList", "Article"]
+  "case-studies": ["WebSite", "Person", "BreadcrumbList", "CollectionPage", "ItemList"],
+  study: ["WebSite", "Person", "BreadcrumbList", "Article"],
+  blog: ["WebSite", "Person", "BreadcrumbList", "Blog"],
+  article: ["WebSite", "Person", "BreadcrumbList", "BlogPosting"]
 };
 
 const squash = (s) => s.replace(/\s+/g, " ").trim();
@@ -439,7 +445,7 @@ function checkStructuredData(where, blocks, page, url, text) {
     note(`${where}: the ProfilePage's mainEntity is not the Person`);
   }
 
-  const article = byType("Article");
+  const article = byType("Article") ?? byType("BlogPosting");
   if (article) {
     for (const key of ["headline", "image", "datePublished", "dateModified", "author"]) {
       if (!article[key]) note(`${where}: the Article has no ${key}`);
@@ -460,6 +466,16 @@ function checkStructuredData(where, blocks, page, url, text) {
       } else if (!visible(q.name) || !visible(answer)) {
         note(`${where}: FAQ "${q.name.slice(0, 60)}" is in the structured data but not in the page's text`);
       }
+    }
+  }
+
+  const list = byType("ItemList");
+  if (list) {
+    const items = [list.itemListElement].flat().filter(Boolean);
+    if (!items.length || items.length !== list.numberOfItems)
+      note(`${where}: the ItemList says it has ${list.numberOfItems} items and lists ${items.length}`);
+    for (const item of items) {
+      if (!item.name || !visible(item.name)) note(`${where}: the ItemList names "${item.name}", which is not in the page's text`);
     }
   }
 
@@ -520,7 +536,12 @@ function checkHead(where, head, page, text) {
     note(`${where}: description ${head.description.length} chars (min ${SEO_LIMITS.descMin}, wastes the slot)`);
 
   if (!head.robots) note(`${where}: no robots meta tag`);
-  else if (/\b(noindex|none)\b/.test(head.robots))
+  else if (page.noindex) {
+    // A page with nothing on it yet (routes.mjs). Indexed, it would be a thin
+    // page that answers no search.
+    if (!/\bnoindex\b/.test(head.robots))
+      note(`${where}: is empty and must be marked noindex, but robots is "${head.robots}"`);
+  } else if (/\b(noindex|none)\b/.test(head.robots))
     note(`${where}: robots is "${head.robots}", so the page will drop out of search`);
 
   const url = SITE_URL + page.path;
@@ -548,6 +569,22 @@ const read = (file) => {
   }
 };
 
+/** Every file under a folder, as paths from the project root. */
+const filesIn = (dir) =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+        entry.isDirectory() ? filesIn(`${dir}/${entry.name}`) : [`${dir}/${entry.name}`]
+      )
+    : [];
+
+/**
+ * Does this address, exactly as written, lead to a page or a file? The host
+ * answers "/blog" too, but with a redirect to "/blog/", so a page's address
+ * without its closing slash does not count.
+ */
+const isServed = (path) =>
+  ROUTES.includes(path) || statSync(join("dist", path), { throwIfNoEntry: false })?.isFile() === true;
+
 const isIsoDate = (s) =>
   typeof s === "string" &&
   /^\d{4}-\d{2}-\d{2}$/.test(s) &&
@@ -566,7 +603,10 @@ function checkContentDates() {
   const entries = [
     ["the home page (profile.updated)", profile.updated, profile.updated],
     ...services.map((s) => [`service "${s.slug}"`, s.published, s.updated]),
-    ...studies.map((p) => [`case study "${p.slug}"`, p.study.published, p.study.updated])
+    ...studies.map((p) => [`case study "${p.slug}"`, p.study.published, p.study.updated]),
+    ...posts.map((p) => [`article "${p.slug}"`, p.published, p.updated]),
+    ["the case studies page", pages.caseStudies.updated, pages.caseStudies.updated],
+    ["the blog page", pages.blog.updated, pages.blog.updated]
   ];
   for (const [what, published, updated] of entries) {
     for (const [field, value] of [["published", published], ["updated", updated]]) {
@@ -622,6 +662,13 @@ const STOCK_PHRASES = [
   /\bpassionate/i
 ];
 
+/** The passages in one block of an article (src/data/posts.ts), links as plain words. */
+const articleText = (block) => {
+  const passages =
+    typeof block === "string" ? [block] : (block.attempts?.flatMap((a) => [a.what, a.result]) ?? [block.quote, block.source, block.caption]);
+  return passages.filter(Boolean).map((text) => text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"));
+};
+
 /**
  * The copy must not repeat itself.
  *
@@ -629,7 +676,8 @@ const STOCK_PHRASES = [
  * duplicate content to a search engine, and a set of pages that share their
  * paragraphs is what a "scaled content" filter is built to find. So every
  * passage is compared with every other: the opening, sections, deliverables
- * and answers of each service, each case study, and the home page's own text.
+ * and answers of each service, each case study, each article, and the text of
+ * the home page and the two index pages.
  * A project's one-line summary counts too, because it is printed wherever the
  * project is listed. The fix is to say the thing once and link, not to reword
  * it.
@@ -648,7 +696,7 @@ function checkCopy() {
     const group = `service:${s.slug}`;
     const at = (part) => `service "${s.slug}" (${part})`;
     unit(group, at("opening"), s.lead);
-    say(at("titles"), s.title, s.seoTitle, s.metaDescription);
+    say(at("titles"), s.title, s.metaTitle, s.metaDescription);
     say(at("opening"), s.lead);
     for (const section of s.sections) {
       say(at(section.heading), section.heading);
@@ -676,7 +724,7 @@ function checkCopy() {
     if (!p.study) continue;
     const at = (part) => `case study "${p.slug}" (${part})`;
     unit(group, at("opening"), p.study.plain);
-    say(at("titles"), p.study.seoTitle, p.study.metaDescription, p.study.plain, p.study.caveat);
+    say(at("titles"), p.study.metaTitle, p.study.metaDescription, p.study.plain, p.study.caveat);
     for (const section of p.study.sections) {
       say(at(section.heading), section.heading);
       for (const paragraph of section.body) {
@@ -685,6 +733,32 @@ function checkCopy() {
       }
     }
     if (p.study.caveat) unit(group, at("scope and limits"), p.study.caveat);
+  }
+
+  for (const p of posts) {
+    const group = `article:${p.slug}`;
+    const at = (part) => `article "${p.slug}" (${part})`;
+    unit(group, at("opening"), p.summary);
+    say(at("titles"), p.title, p.metaTitle, p.metaDescription, p.summary);
+    for (const section of p.sections) {
+      say(at(section.heading), section.heading);
+      for (const passage of section.body.flatMap(articleText)) {
+        unit(group, at(section.heading), passage);
+        say(at(section.heading), passage);
+      }
+    }
+  }
+
+  for (const [name, page] of Object.entries(pages)) {
+    say(`page "${name}" (titles)`, page.title, page.metaTitle, page.metaDescription);
+    if (page.lead) {
+      unit("pages", `page "${name}" (opening)`, page.lead);
+      say(`page "${name}" (opening)`, page.lead);
+    }
+    for (const topic of page.topics ?? []) {
+      unit("pages", `page "${name}" (${topic.name})`, topic.text);
+      say(`page "${name}" (${topic.name})`, topic.name, topic.text);
+    }
   }
 
   for (const faq of homeFaqs) {
@@ -748,13 +822,7 @@ function checkSiteAddress() {
   }
   const host = new URL(SITE_URL).hostname;
   const isText = /\.(ts|tsx|js|mjs|json|html|css|toml|txt|xml|sh|svg|md|webmanifest)$/;
-  const walk = (dir) =>
-    existsSync(dir)
-      ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-          entry.isDirectory() ? walk(`${dir}/${entry.name}`) : [`${dir}/${entry.name}`]
-        )
-      : [];
-  const files = ["index.html", "netlify.toml", "README.md", ...walk("src"), ...walk("scripts"), ...walk("public")];
+  const files = ["index.html", "netlify.toml", "README.md", ...["src", "scripts", "public"].flatMap(filesIn)];
   for (const file of files) {
     if (file === home || !isText.test(file)) continue;
     if ((read(file) ?? "").includes(host)) {
@@ -798,15 +866,15 @@ function checkCardImage(url) {
 
 /** sitemap.xml, robots.txt, llms.txt, and the absence of a history fallback. */
 function checkSiteFiles() {
-  // The sitemap lists exactly the routes: nothing missing, nothing extra.
+  // The sitemap lists exactly the pages to index: nothing missing, nothing extra.
   const sitemap = read("dist/sitemap.xml");
   if (sitemap === null) {
     note("sitemap.xml: missing from the build");
   } else {
     const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    const expected = ROUTES.map((r) => SITE_URL + r);
+    const expected = ROUTE_LIST.filter((r) => !r.noindex).map((r) => SITE_URL + r.path);
     for (const url of expected) if (!locs.includes(url)) note(`sitemap.xml: ${url} is missing`);
-    for (const url of locs) if (!expected.includes(url)) note(`sitemap.xml: lists ${url}, which is not a route`);
+    for (const url of locs) if (!expected.includes(url)) note(`sitemap.xml: lists ${url}, which is not a page to index`);
     if (new Set(locs).size !== locs.length) note("sitemap.xml: lists a URL more than once");
 
     const lastmods = [...sitemap.matchAll(/<lastmod>([^<]*)<\/lastmod>/g)].map((m) => m[1]);
@@ -837,7 +905,7 @@ function checkSiteFiles() {
     for (const m of llms.matchAll(/\]\((https?:\/\/[^)\s]+)\)/g)) {
       if (!m[1].startsWith(SITE_URL)) continue;
       const path = m[1].slice(SITE_URL.length).split("#")[0] || "/";
-      if (!ROUTES.includes(path) && !existsSync(join("dist", path)))
+      if (!isServed(path))
         note(`llms.txt: links to ${m[1]}, which is neither a route nor a file in the build`);
     }
   }
@@ -873,6 +941,58 @@ function checkSiteFiles() {
   }
 
   console.log("  checked sitemap.xml, robots.txt, llms.txt and the host configuration");
+}
+
+/**
+ * Pages that moved (scripts/moves.mjs). Each old address must answer with one
+ * permanent redirect, straight to the page, on this domain and on the host's
+ * own; and nothing in the build may still use it. A move without this loses
+ * whatever standing the old address had, and breaks every link to it.
+ */
+function checkMoves() {
+  const rules = (read("dist/_redirects") ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim().split(/\s+/))
+    .filter((parts) => parts.length >= 3 && !parts[0].startsWith("#"));
+
+  // What the host would answer. It takes the first rule that matches, applies a
+  // rule with no host in front to every host, and ignores a closing slash.
+  const bare = (path) => (path.length > 1 ? path.replace(/\/$/, "") : path);
+  const answer = (origin, path) => {
+    for (const [from, to, status] of rules) {
+      const pattern = from.startsWith("/") ? from : from.startsWith(`${origin}/`) ? from.slice(origin.length) : null;
+      if (pattern === null) continue;
+      if (pattern.endsWith("/*") && path.startsWith(pattern.slice(0, -1)))
+        return { status, to: new URL(to.replace(":splat", path.slice(pattern.length - 1)), origin).href };
+      if (bare(pattern) === bare(path)) return { status, to: new URL(to, origin).href };
+    }
+    return null;
+  };
+
+  const origins = site.hostAddress ? [SITE_URL, site.hostAddress] : [SITE_URL];
+  for (const [from, to] of MOVED) {
+    if (!ROUTES.includes(to)) note(`moves: ${from} leads to ${to}, which is not a page`);
+    if (ROUTES.some((r) => bare(r) === bare(from))) note(`moves: ${from} is listed as moved, but is still a page`);
+    for (const origin of origins) {
+      for (const path of [from, `${from}/`]) {
+        const hit = answer(origin, path);
+        if (!hit) note(`moves: ${origin}${path} has no redirect`);
+        else if (!/^301!?$/.test(hit.status) || hit.to !== SITE_URL + to)
+          note(`moves: ${origin}${path} gets a ${hit.status} to ${hit.to}, expected a 301 straight to ${SITE_URL}${to}`);
+      }
+    }
+  }
+
+  const isText = /\.(html|xml|txt|js|css|json|webmanifest)$/;
+  for (const file of filesIn("dist")) {
+    if (!isText.test(file)) continue;
+    const text = read(file) ?? "";
+    for (const [from] of MOVED) {
+      if (new RegExp(`${from}(?![\\w-])`).test(text)) note(`${file}: still uses ${from}, which has moved`);
+    }
+  }
+
+  console.log(`  checked redirects for ${MOVED.length} pages that moved`);
 }
 
 /**
@@ -942,7 +1062,16 @@ function checkPrerendered() {
     for (const a of parseTags(html, "a")) {
       if (!a.href || !a.href.startsWith("/") || a.href.startsWith("//")) continue;
       const target = a.href.split("#")[0] || "/";
+      if (!isServed(target))
+        note(`${route}: links to ${target}, which is no page's address (moved, mistyped, or without its closing slash)`);
       if (target !== route) inbound.get(target)?.add(route);
+    }
+
+    // The same for every full address of this site: canonical link, og:url,
+    // preview image, and each one inside the structured data.
+    const own = html.split(`"${SITE_URL}`).slice(1).map((rest) => rest.split('"')[0].split("#")[0] || "/");
+    for (const target of new Set(own)) {
+      if (!isServed(target)) note(`${route}: names ${SITE_URL}${target} in its markup, which is no page or file`);
     }
   }
 
@@ -976,6 +1105,15 @@ async function checkHost() {
       note(`host: ${route} is served with "X-Robots-Tag: noindex"`);
   }
 
+  for (const [from, to] of MOVED) {
+    for (const path of [from, `${from}/`]) {
+      const res = await get(path);
+      const location = res.headers.get("location");
+      if (res.status !== 301 || !location || new URL(location, BASE).pathname !== to)
+        note(`host: ${path} answers ${res.status}${location ? ` to ${location}` : ""}, expected a 301 to ${to}`);
+    }
+  }
+
   for (const file of ["/robots.txt", "/sitemap.xml", "/llms.txt", "/llms-full.txt"]) {
     const res = await get(file);
     if (res.status !== 200) note(`host: ${file} answers ${res.status}`);
@@ -997,6 +1135,7 @@ if (!EXTERNAL_URL) {
   checkCopy();
   checkSiteAddress();
   checkSiteFiles();
+  checkMoves();
   checkPrerendered();
 }
 
@@ -1191,13 +1330,13 @@ for (const { route, href, text } of hashLinks.values()) {
 }
 
 if (!only) {
-  // An address that fits a route's pattern but names nothing ("/work/typo")
+  // An address that fits a route's pattern but names nothing ("/blog/typo/")
   // must end up as the not-found page, noindex and all. Locally it is served
   // the home page's HTML first, so this also proves that nothing of the home
   // page's head survives underneath.
   await setViewport(VIEWPORTS[0]);
   await setTheme("light");
-  for (const path of ["/services/no-such-service", "/work/no-such-study", "/no-such-page"]) {
+  for (const path of ["/no-such-service/", "/case-studies/no-such-study/", "/blog/no-such-article/", "/no/such/page"]) {
     await visit(path);
     const head = await evaluate(COLLECT_HEAD);
     checkHead(`${path} (an address that does not exist)`, head, { path, kind: "notfound" }, "");

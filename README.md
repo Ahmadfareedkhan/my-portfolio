@@ -2,7 +2,8 @@
 
 Personal portfolio site for AI/ML engineering work: AI agents, RAG, voice AI,
 document AI and machine learning pipelines at scale. A home page, one page per
-kind of work (`/services/<slug>`) and one per case study (`/work/<slug>`).
+kind of work (`/<slug>/`), one per case study (`/case-studies/<slug>/`) with an
+index of them, and a blog (`/blog/`).
 
 The site's address is `site.url` in `src/data/profile.ts`, and that is the only
 place it is written (see [Moving to another domain](#moving-to-another-domain)).
@@ -62,18 +63,23 @@ On disk:
   that match the page's own address, complete Open Graph tags
 - **structured data**: valid JSON-LD, the types each kind of page needs
   (`ProfilePage` + `Person` on the home page, `Article` on a case study,
-  `Service` + `FAQPage` on a service page, `BreadcrumbList` on both), no
-  reference to a node the page does not define, and every marked-up question,
-  answer and region served present in the page's visible text
+  `Service` + `FAQPage` on a service page, `ItemList` on the case studies page,
+  `BreadcrumbList` on all but the home page), no reference to a node the page
+  does not define, and every marked-up question, answer, list item and region
+  served present in the page's visible text
 - **the copy does not repeat itself**: no run of eight or more words appears in
   two passages (a service page reusing a case study's sentence, an answer
   repeating its own page), no question is asked on two pages, and no stock
   marketing phrase ("cutting-edge", "seamless", "leverage"...) appears anywhere
 - **the site's address is written in one file**, `src/data/profile.ts`
 - **link-preview images** exist and are 1200x630 JPEGs
-- `sitemap.xml` lists exactly the routes, each with a real, non-future
-  `<lastmod>`; `robots.txt` names the sitemap and blocks nothing;
+- `sitemap.xml` lists exactly the pages to be indexed, each with a real,
+  non-future `<lastmod>`; `robots.txt` names the sitemap and blocks nothing;
   `llms.txt` links only to pages that exist
+- **every page that moved** (`scripts/moves.mjs`) has one permanent redirect,
+  straight to its new address, and nothing in the build still uses the old one
+- every internal link, canonical link and structured-data URL is the exact
+  address of a page, closing slash included, so none of them costs a redirect
 - the content dates are real dates, not in the future, and never "updated"
   before "published"
 - the 404 page exists, is marked `noindex` and has no canonical link, and no
@@ -92,8 +98,8 @@ Rendered:
   without an `id`, duplicate ids
 - images without `alt`, links and buttons with no accessible name
 - **same-page anchors whose target does not exist on that page** (a bare
-  `#work` in the shared header resolves to `/work/<slug>#work` on a case study
-  and silently does nothing - use `/#work`), and absolute links like `/#work`
+  `#about` in the shared header resolves to `/blog/#about` on the blog and
+  silently does nothing - use `/#about`), and absolute links like `/#about`
   whose target does not exist on the route they point at
 - internal links pointing at paths that are not known routes
 - horizontal overflow at phone width
@@ -102,19 +108,20 @@ Rendered:
   stands after the app has booted, and that titles, descriptions and
   canonicals are **unique across routes** (duplicates are the default failure
   mode of a client-rendered SPA)
-- an address that matches no page (`/work/typo`) renders the 404 page, with
+- an address that matches no page (`/blog/typo/`) renders the 404 page, with
   nothing of a real page's `<head>` left underneath
 
 After a build, parts of it can be run on their own:
 
 ```sh
 node scripts/audit.mjs --static                         # only the on-disk checks: seconds, no Chrome
-node scripts/audit.mjs --only=services/rag-development  # one page ("home" and "404" also work)
+node scripts/audit.mjs --only=rag-development-services  # one page ("home" and "404" also work)
 node scripts/audit.mjs --url=https://<your-domain>      # the live site
 ```
 
 Against a real host it also checks what only a host can get wrong: an unknown
-URL must answer 404 (not 200), and every route a plain 200 with no redirect.
+URL must answer 404 (not 200), every route a plain 200 with no redirect, and
+every address that moved a 301 to its new page.
 
 Note that React strips its dev warnings from production builds, so some issues
 only surface against the dev server:
@@ -165,18 +172,26 @@ link-preview card and the audit are all derived from these files
 
 - `src/data/projects.ts`: every project and case study. `featured: true` puts
   a project in the numbered index on the home page; a `study` object gives it a
-  page at `/work/<slug>`.
-- `src/data/services.ts`: one entry per kind of work, each a page at
-  `/services/<slug>`. A service names the case studies that prove it
-  (`proof`), and those studies link back to it.
+  page at `/case-studies/<slug>/` and a row on `/case-studies/`.
+- `src/data/services.ts`: one entry per kind of work, each a page at `/<slug>/`.
+  A service names the case studies that prove it (`proof`), and those studies
+  link back to it.
+- `src/data/posts.ts`: the blog's articles, each a page at `/blog/<slug>/`,
+  linked from the service and case study it belongs to. An article is made of
+  paragraphs, tables of what was tried, quoted lines and drawings
+  (`src/components/ArticleBlocks.tsx`). With no articles the blog page would say
+  so, be marked `noindex` and stay out of the sitemap.
+- `src/data/pages.ts`: titles, descriptions and openings of the home page, the
+  case studies page and the blog page.
+- `src/data/paths.ts`: how every address is built. Nothing else spells one out.
 - `src/data/faq.ts`: the questions answered on the home page.
 - `src/data/profile.ts`: the site's address, identity and contact details,
   roles, capabilities, education, and the home page's proof band.
 
-Adding a case study or a service is a data edit and nothing else. Rules the
-audit enforces: `seoTitle` plus the site name must fit in 60 characters and
-`metaDescription` in 120-160; `published` / `updated` are real dates; and the
-copy says each thing once. Change `updated` when a page's substance changes,
+Adding a case study, a service or an article is a data edit and nothing else.
+Rules the audit enforces: `metaTitle` (the complete `<title>`) must fit in 60
+characters and `metaDescription` in 120-160; `published` / `updated` are real
+dates; and the copy says each thing once. Change `updated` when a page's substance changes,
 not on every deploy: it feeds the sitemap's `<lastmod>`, which search engines
 only trust while it stays accurate.
 
@@ -190,9 +205,14 @@ it: the point is to say the thing once.
 A data file may import types from another data file, but not values: the build
 scripts load each file on its own.
 
+**Changing an address that is already live** takes two edits: the `slug` in the
+data file, and a line in `scripts/moves.mjs` with the old address and the new
+one. The build turns those lines into permanent redirects.
+
 The home page is assembled in `src/pages/Index.tsx` from `Intro`, `Work`,
-`Roles`, `About`, `Questions` and `ContactSection`; case studies render
-through `src/pages/CaseStudy.tsx` and services through `src/pages/Service.tsx`.
+`Roles`, `About`, `Questions` and `ContactSection`. The other pages are
+`Service.tsx`, `CaseStudies.tsx` (the index), `CaseStudy.tsx`, `Blog.tsx` (the
+index) and `Article.tsx`, all in `src/pages/`.
 
 ## Search and AI visibility
 
@@ -201,22 +221,24 @@ concern:
 
 - `src/hooks/use-document-head.ts`: title, description, robots directive,
   canonical link, Open Graph and Twitter tags. A page with no address of its
-  own (the 404 page) is marked `noindex` and gets no canonical.
+  own (the 404 page) is marked `noindex` and gets no canonical. The titles and
+  descriptions themselves are in the data files (`metaTitle`,
+  `metaDescription`).
 - `src/lib/structured-data.ts`: schema.org JSON-LD as one connected graph. The
   person, the site, each service and each case study have stable `@id`s and
   refer to one another. Nothing is marked up that the page does not also say
   in visible text.
-- `scripts/sitemap.mjs`: `sitemap.xml` with a content-based `<lastmod>`, and
-  a `robots.txt` that allows every crawler, search and AI alike.
+- `scripts/sitemap.mjs`: `sitemap.xml` with a content-based `<lastmod>`, a
+  `robots.txt` that allows every crawler, search and AI alike, and `_redirects`
+  with a permanent redirect for every page that moved (`scripts/moves.mjs`).
 - `scripts/llms.mjs`: `llms.txt` (an index) and `llms-full.txt` (the full
   text of every page as Markdown), generated from the same data as the pages.
   No search engine is known to use these for ranking; they exist so that an
   assistant handed the site's address gets clean, complete text. Both are
   served `noindex`.
-- `src/pages/OgCard.tsx`: the 1200x630 link-preview card for the home page,
-  each service and each case study, rendered by the app itself and
-  screenshotted at build time, so it always shows the current title, numbers
-  and domain.
+- `src/pages/OgCard.tsx`: the 1200x630 link-preview card of every page,
+  rendered by the app itself and screenshotted at build time, so it always
+  shows the current title, numbers and domain.
 
 ## Prerendering
 
@@ -224,16 +246,18 @@ concern:
 
 ```
 dist/index.html
-dist/services/<slug>.html
-dist/work/<slug>.html
+dist/<service>/index.html
+dist/case-studies/index.html
+dist/case-studies/<slug>/index.html
+dist/blog/index.html
 dist/404.html
-dist/og/home.jpg              link-preview cards
-dist/og/<kind>-<slug>.jpg
+dist/og/<page>.jpg            link-preview cards
 ```
 
-Pages are flat `.html` files rather than `<slug>/index.html` folders: Netlify
-serves both at `/work/<slug>`, but answers a folder with a 301 to
-`/work/<slug>/`, which would put a redirect behind every link and canonical URL.
+Every address ends in a slash, and each page is a folder with an `index.html`.
+Netlify serves that file with a plain 200 at `/blog/` and answers `/blog` with a
+301 to it, so links must carry the slash. `src/data/paths.ts` adds it, and the
+audit fails on a link without one.
 
 A client-rendered SPA otherwise serves `<div id="root"></div>` to any crawler
 that does not execute JavaScript, which makes every per-page title, description
@@ -273,5 +297,9 @@ prerender step.
 - Deploy previews and branch deploys are served with `X-Robots-Tag: noindex`,
   so only the production address is ever indexed.
 
-On another static host the equivalents are: serve `<path>.html` for
-`/<path>`, and serve `404.html` with a 404 status for anything else.
+- Pages that moved, and the host's own `netlify.app` address, are redirected by
+  `dist/_redirects`, which the build writes.
+
+On another static host the equivalents are: serve `<path>/index.html` for
+`/<path>/`, apply the rules in `dist/_redirects`, and serve `404.html` with a
+404 status for anything else.

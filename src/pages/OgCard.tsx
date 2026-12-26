@@ -1,17 +1,20 @@
 import { Fragment, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { getProject, type Metric } from "@/data/projects";
-import { getService, services } from "@/data/services";
+import { pages } from "@/data/pages";
+import { BLOG_PATH, CASE_STUDIES_PATH, postPath, servicePath, studyPath } from "@/data/paths";
+import { posts } from "@/data/posts";
+import { getProject, studyProjects, type Metric } from "@/data/projects";
+import { services } from "@/data/services";
 import { profile } from "@/data/profile";
 import { SITE_URL } from "@/hooks/use-document-head";
 
 /**
  * The link-preview card for one page, at exactly 1200 x 630.
  *
- * This is not a page anyone visits. scripts/prerender.mjs opens /og/home and
- * /og/<kind>/<slug> in headless Chrome at build time, waits for the
- * `data-og-ready` attribute, and saves a screenshot under dist/og/. That file
- * is what a page names as its og:image.
+ * This is not a page anyone visits. scripts/prerender.mjs opens /og followed by
+ * the address of each page (/og/home for the home page) in headless Chrome at
+ * build time, waits for the `data-og-ready` attribute, and saves a screenshot
+ * under dist/og/. That file is what the page names as its og:image.
  *
  * Why build it from the app instead of drawing it by hand: the card uses the
  * site's own fonts, colours and data, so a renamed project, a changed metric
@@ -30,12 +33,15 @@ type Card = {
   metrics: Metric[];
   /** A line of short labels, shown when there are no metrics to show. */
   tags: string[];
+  /** A sentence under the title. For an article, which has neither of those. */
+  text?: string;
   /** Title size, where the default for the title's length is not wanted. */
   size?: string;
 };
 
-function cardFor(kind: string | undefined, slug: string | undefined): Card | undefined {
-  if (kind === "home" && !slug) {
+/** The card of the page at this address, or nothing if there is no such page. */
+function cardFor(address: string): Card | undefined {
+  if (address === "/home/") {
     return {
       eyebrow: `Freelance ${profile.role}  /  ${profile.locationShort}`,
       // The card adds its own full stop, in the accent colour.
@@ -47,11 +53,26 @@ function cardFor(kind: string | undefined, slug: string | undefined): Card | und
     };
   }
 
-  if (!slug) return undefined;
+  if (address === CASE_STUDIES_PATH) {
+    return {
+      eyebrow: `${studyProjects.length} projects  /  Freelance ${profile.role}`,
+      title: pages.caseStudies.title,
+      metrics: [],
+      tags: services.map((s) => s.name)
+    };
+  }
 
-  if (kind === "work") {
-    const project = getProject(slug);
-    if (!project?.study) return undefined;
+  if (address === BLOG_PATH) {
+    return {
+      eyebrow: `Blog  /  Freelance ${profile.role}`,
+      title: pages.blog.title,
+      metrics: [],
+      tags: services.map((s) => s.name)
+    };
+  }
+
+  const project = studyProjects.find((p) => studyPath(p.slug) === address);
+  if (project) {
     return {
       eyebrow: `Case study  /  ${project.year}`,
       title: project.title,
@@ -60,9 +81,8 @@ function cardFor(kind: string | undefined, slug: string | undefined): Card | und
     };
   }
 
-  if (kind === "services") {
-    const service = getService(slug);
-    if (!service) return undefined;
+  const service = services.find((s) => servicePath(s.slug) === address);
+  if (service) {
     // The same numbers the service page shows under its opening statement.
     const primary = getProject(service.proof[0]);
     return {
@@ -73,7 +93,17 @@ function cardFor(kind: string | undefined, slug: string | undefined): Card | und
     };
   }
 
-  return undefined;
+  const post = posts.find((p) => postPath(p.slug) === address);
+  return (
+    post && {
+      eyebrow: `Article  /  ${post.topic}`,
+      title: post.title,
+      metrics: [],
+      tags: [],
+      // The first sentence is what makes someone open it.
+      text: post.summary.split(". ")[0].replace(/\.?$/, ".")
+    }
+  );
 }
 
 /** Long titles step down a size so three lines always fit above the footer. */
@@ -81,8 +111,8 @@ const titleSize = (title: string) =>
   title.length <= 22 ? "text-[76px]" : title.length <= 31 ? "text-[66px]" : "text-[58px]";
 
 const OgCard = () => {
-  const { kind, slug } = useParams<{ kind: string; slug: string }>();
-  const card = cardFor(kind, slug);
+  const address = useParams()["*"] ?? "";
+  const card = cardFor(`/${address.replace(/^\/+|\/+$/g, "")}/`);
   const [ready, setReady] = useState(false);
 
   // The screenshot must not be taken before the web fonts and the portrait
@@ -129,6 +159,10 @@ const OgCard = () => {
             {card.title}
             <span className="text-primary">.</span>
           </h1>
+
+          {card.text && (
+            <p className="mt-[34px] max-w-[600px] text-[28px] leading-[1.4] text-muted-foreground">{card.text}</p>
+          )}
 
           {metrics.length > 0 ? (
             <ul className="mt-[34px] flex gap-[36px]">

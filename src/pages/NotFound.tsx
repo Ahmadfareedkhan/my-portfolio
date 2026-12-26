@@ -1,5 +1,6 @@
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { CASE_STUDIES_PATH } from "@/data/paths";
 import { useDocumentHead, withSiteName } from "@/hooks/use-document-head";
 
 const NotFound = () => {
@@ -33,8 +34,8 @@ const NotFound = () => {
                 &rarr;
               </span>
             </a>
-            <a href="/#work" className="link-underline text-[1.0625rem] text-muted-foreground">
-              See the work
+            <a href={CASE_STUDIES_PATH} className="link-underline text-[1.0625rem] text-muted-foreground">
+              Case studies
             </a>
             <a href="/#contact" className="link-underline text-[1.0625rem] text-muted-foreground">
               Get in touch

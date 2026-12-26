@@ -13,6 +13,9 @@
  * from the same data files the pages render from.
  */
 
+import { pages } from "@/data/pages";
+import { BLOG_PATH, CASE_STUDIES_PATH, postPath, servicePath, studyPath } from "@/data/paths";
+import type { Post } from "@/data/posts";
 import { education, profile, roles } from "@/data/profile";
 import type { Project } from "@/data/projects";
 import { services, type Service } from "@/data/services";
@@ -23,9 +26,18 @@ const abs = (path: string) => `${SITE_URL}${path}`;
 const PERSON_ID = abs("/#person");
 const WEBSITE_ID = abs("/#website");
 
-export const serviceUrl = (slug: string) => abs(`/services/${slug}`);
-export const projectUrl = (slug: string) => abs(`/work/${slug}`);
+export const serviceUrl = (slug: string) => abs(servicePath(slug));
+export const projectUrl = (slug: string) => abs(studyPath(slug));
+const postUrl = (slug: string) => abs(postPath(slug));
 const serviceId = (slug: string) => `${serviceUrl(slug)}#service`;
+
+/** A service as other pages refer to it: its name and where it lives. */
+const serviceRef = (s: Service) => ({
+  "@type": "Service",
+  "@id": serviceId(s.slug),
+  name: s.title,
+  url: serviceUrl(s.slug)
+});
 
 /** The site, named. This is where Google takes the site name in results from. */
 const websiteNode = {
@@ -90,12 +102,7 @@ const personNode = {
     "@type": "Offer",
     // Named in words in the home page's FAQ; the audit checks that they are.
     areaServed: profile.regionsServed,
-    itemOffered: {
-      "@type": "Service",
-      "@id": serviceId(s.slug),
-      name: s.title,
-      url: serviceUrl(s.slug)
-    }
+    itemOffered: serviceRef(s)
   }))
 };
 
@@ -132,7 +139,113 @@ export function homeJsonLd(page: { title: string; description: string; modified:
   };
 }
 
-/** Case study: an article by the person, filed under Work. */
+const HOME = { name: "Home", url: abs("/") };
+const CASE_STUDIES = { name: "Case studies", url: abs(CASE_STUDIES_PATH) };
+const BLOG = { name: "Blog", url: abs(BLOG_PATH) };
+
+/** The case studies page: a collection whose subject is the list itself. */
+export function caseStudiesJsonLd(projects: Project[]) {
+  const { url } = CASE_STUDIES;
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      websiteNode,
+      personStub,
+      breadcrumb(`${url}#breadcrumb`, [HOME, CASE_STUDIES]),
+      {
+        "@type": "CollectionPage",
+        "@id": url,
+        url,
+        name: pages.caseStudies.title,
+        description: pages.caseStudies.metaDescription,
+        inLanguage: "en",
+        isPartOf: { "@id": WEBSITE_ID },
+        breadcrumb: { "@id": `${url}#breadcrumb` },
+        mainEntity: { "@id": `${url}#list` }
+      },
+      {
+        "@type": "ItemList",
+        "@id": `${url}#list`,
+        numberOfItems: projects.length,
+        itemListElement: projects.map((p, i) => ({
+          "@type": "ListItem",
+          position: i + 1,
+          name: p.title,
+          url: projectUrl(p.slug)
+        }))
+      }
+    ]
+  };
+}
+
+/** The blog page. Lists its articles once there are any. */
+export function blogJsonLd(posts: Post[]) {
+  const { url } = BLOG;
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      websiteNode,
+      personStub,
+      breadcrumb(`${url}#breadcrumb`, [HOME, BLOG]),
+      {
+        "@type": "Blog",
+        "@id": `${url}#blog`,
+        url,
+        name: pages.blog.title,
+        description: pages.blog.metaDescription,
+        inLanguage: "en",
+        author: { "@id": PERSON_ID },
+        publisher: { "@id": PERSON_ID },
+        isPartOf: { "@id": WEBSITE_ID },
+        ...(posts.length > 0 && {
+          blogPost: posts.map((p) => ({
+            "@type": "BlogPosting",
+            "@id": `${postUrl(p.slug)}#article`,
+            headline: p.title,
+            url: postUrl(p.slug),
+            datePublished: p.published
+          }))
+        })
+      }
+    ]
+  };
+}
+
+/** One article of the blog. */
+export function articleJsonLd(post: Post, image: string) {
+  const url = postUrl(post.slug);
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      websiteNode,
+      personStub,
+      breadcrumb(`${url}#breadcrumb`, [BLOG, { name: post.title, url }]),
+      {
+        "@type": "BlogPosting",
+        "@id": `${url}#article`,
+        headline: post.title,
+        description: post.metaDescription,
+        abstract: post.summary,
+        url,
+        mainEntityOfPage: url,
+        image: abs(image),
+        datePublished: post.published,
+        dateModified: post.updated,
+        inLanguage: "en",
+        author: { "@id": PERSON_ID },
+        publisher: { "@id": PERSON_ID },
+        isPartOf: { "@id": WEBSITE_ID },
+        articleSection: post.topic,
+        about: services.filter((s) => post.services.includes(s.slug)).map(serviceRef)
+      }
+    ]
+  };
+}
+
+/** Case study: an article by the person, filed under the case studies. */
 export function caseStudyJsonLd(project: Project, image: string) {
   const study = project.study;
   if (!study) return undefined;
@@ -144,14 +257,15 @@ export function caseStudyJsonLd(project: Project, image: string) {
       websiteNode,
       personStub,
       breadcrumb(`${url}#breadcrumb`, [
-        { name: "Work", url: abs("/#work") },
+        CASE_STUDIES,
         { name: project.title, url }
       ]),
       {
         "@type": "Article",
         "@id": `${url}#article`,
         headline: project.title,
-        alternativeHeadline: study.seoTitle,
+        // The <title> without what follows the bar ("Case Study", the client).
+        alternativeHeadline: study.metaTitle.split(" | ")[0],
         description: study.metaDescription,
         abstract: study.plain,
         url,
@@ -165,9 +279,7 @@ export function caseStudyJsonLd(project: Project, image: string) {
         isPartOf: { "@id": WEBSITE_ID },
         keywords: project.stack.join(", "),
         // The services this project is evidence for.
-        about: services
-          .filter((s) => s.proof.includes(project.slug))
-          .map((s) => ({ "@id": serviceId(s.slug), "@type": "Service", name: s.title, url: serviceUrl(s.slug) }))
+        about: services.filter((s) => s.proof.includes(project.slug)).map(serviceRef)
       }
     ]
   };

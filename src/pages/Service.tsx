@@ -3,11 +3,15 @@ import { useParams } from "react-router-dom";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { FaqList } from "@/components/Faq";
+import { FromTheBlog } from "@/components/FromTheBlog";
 import { MetricFigure } from "@/components/MetricFigure";
+import { StartProject } from "@/components/StartProject";
+import { cardImage, servicePath, studyPath } from "@/data/paths";
+import { posts } from "@/data/posts";
 import { getProject, type Project } from "@/data/projects";
 import { getService, services, type Service as ServiceData } from "@/data/services";
 import { profile, upworkLabel } from "@/data/profile";
-import { useDocumentHead, withSiteName } from "@/hooks/use-document-head";
+import { useDocumentHead } from "@/hooks/use-document-head";
 import { serviceJsonLd } from "@/lib/structured-data";
 import { formatDate } from "@/lib/dates";
 import { slugify } from "@/lib/slug";
@@ -30,13 +34,14 @@ function ServicePage({ service }: { service: ServiceData }) {
   // The first proof project supplies the numbers under the opening statement.
   const primary = proof[0];
 
+  const path = servicePath(service.slug);
   const jsonLd = useMemo(() => serviceJsonLd(service, proof), [service, proof]);
 
   useDocumentHead({
-    title: withSiteName(service.seoTitle),
+    title: service.metaTitle,
     description: service.metaDescription,
-    path: `/services/${service.slug}`,
-    image: `/og/services-${service.slug}.jpg`,
+    path,
+    image: cardImage(path),
     imageAlt: `${service.title}, by ${profile.name}, ${profile.role}.`,
     jsonLd
   });
@@ -91,7 +96,7 @@ function ServicePage({ service }: { service: ServiceData }) {
               <div className="shell">
                 <p className="label pt-6">
                   Measured on{" "}
-                  <a href={`/work/${primary.slug}`} className="text-foreground transition-colors hover:text-primary">
+                  <a href={studyPath(primary.slug)} className="text-foreground transition-colors hover:text-primary">
                     {primary.title}
                   </a>
                 </p>
@@ -136,7 +141,7 @@ function ServicePage({ service }: { service: ServiceData }) {
                   <ul className="mt-6">
                     {proof.map((project) => (
                       <li key={project.slug} className="border-t border-rule">
-                        <a href={`/work/${project.slug}`} className="group block py-6">
+                        <a href={studyPath(project.slug)} className="group block py-6">
                           <h3 className="text-[1.0625rem] font-medium transition-colors group-hover:text-primary">
                             {project.title}
                             <span
@@ -191,6 +196,8 @@ function ServicePage({ service }: { service: ServiceData }) {
                   <FaqList items={service.faqs} />
                 </section>
 
+                <FromTheBlog articles={posts.filter((p) => p.services.includes(service.slug))} />
+
                 <dl className="mt-14 grid gap-8 border-t border-rule pt-8 sm:grid-cols-3">
                   <div className="sm:col-span-2">
                     <dt className="label">Built with</dt>
@@ -216,7 +223,7 @@ function ServicePage({ service }: { service: ServiceData }) {
             <ul className="mt-6 grid gap-x-10 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
               {others.map((s) => (
                 <li key={s.slug}>
-                  <a href={`/services/${s.slug}`} className="link-underline text-body">
+                  <a href={servicePath(s.slug)} className="link-underline text-body">
                     {s.title}
                   </a>
                 </li>
@@ -225,17 +232,7 @@ function ServicePage({ service }: { service: ServiceData }) {
           </div>
         </nav>
 
-        <div className="shell py-24 md:py-32">
-          <a
-            href="/#contact"
-            className="group inline-flex items-baseline gap-2 text-statement font-medium tracking-tight text-primary"
-          >
-            Start a project
-            <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">
-              &rarr;
-            </span>
-          </a>
-        </div>
+        <StartProject />
       </main>
 
       <SiteFooter />

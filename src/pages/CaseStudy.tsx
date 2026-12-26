@@ -3,11 +3,15 @@ import { useParams } from "react-router-dom";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { Diagram } from "@/components/Diagram";
+import { FromTheBlog } from "@/components/FromTheBlog";
 import { MetricFigure } from "@/components/MetricFigure";
+import { StartProject } from "@/components/StartProject";
+import { CASE_STUDIES_PATH, cardImage, servicePath, studyPath } from "@/data/paths";
+import { posts } from "@/data/posts";
 import { getProject, studyProjects, type CaseStudy as Study, type Project } from "@/data/projects";
 import { servicesForProject } from "@/data/services";
 import { profile } from "@/data/profile";
-import { useDocumentHead, withSiteName } from "@/hooks/use-document-head";
+import { useDocumentHead } from "@/hooks/use-document-head";
 import { caseStudyJsonLd } from "@/lib/structured-data";
 import { formatDate } from "@/lib/dates";
 import { slugify } from "@/lib/slug";
@@ -27,14 +31,15 @@ function CaseStudyPage({ project, study }: { project: Project; study: Study }) {
   // A card rendered at build time (scripts/prerender.mjs), not the study's
   // screenshot: those are WebP at odd aspect ratios, and several platforms
   // either reject WebP previews or crop them badly.
-  const image = `/og/work-${project.slug}.jpg`;
+  const path = studyPath(project.slug);
+  const image = cardImage(path);
 
   const jsonLd = useMemo(() => caseStudyJsonLd(project, image), [project, image]);
 
   useDocumentHead({
-    title: withSiteName(study.seoTitle),
+    title: study.metaTitle,
     description: study.metaDescription,
-    path: `/work/${project.slug}`,
+    path,
     image,
     imageAlt: `${project.title}: a case study by ${profile.name}, ${profile.role}.`,
     type: "article",
@@ -51,8 +56,8 @@ function CaseStudyPage({ project, study }: { project: Project; study: Study }) {
         <article>
           <header className="shell pt-32 md:pt-44">
             <p className="label">
-              <a href="/#work" className="transition-colors hover:text-foreground">
-                Work
+              <a href={CASE_STUDIES_PATH} className="transition-colors hover:text-foreground">
+                Case studies
               </a>
               <span className="mx-2 text-muted-foreground">/</span>
               {project.year}
@@ -160,13 +165,15 @@ function CaseStudyPage({ project, study }: { project: Project; study: Study }) {
                   </p>
                 )}
 
+                <FromTheBlog articles={posts.filter((p) => p.studies.includes(project.slug))} />
+
                 <dl className="mt-16 grid gap-8 border-t border-rule pt-8 sm:grid-cols-3">
                   {related.length > 0 && (
                     <div className="sm:col-span-2">
                       <dt className="label">This kind of work</dt>
                       <dd className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[0.9375rem]">
                         {related.map((service) => (
-                          <a key={service.slug} href={`/services/${service.slug}`} className="link-underline">
+                          <a key={service.slug} href={servicePath(service.slug)} className="link-underline">
                             {service.title}
                           </a>
                         ))}
@@ -189,7 +196,7 @@ function CaseStudyPage({ project, study }: { project: Project; study: Study }) {
 
         {next && next.slug !== project.slug && (
           <nav className="shell mt-24 md:mt-32" aria-label="Next case study">
-            <a href={`/work/${next.slug}`} className="group block border-t border-rule pt-8">
+            <a href={studyPath(next.slug)} className="group block border-t border-rule pt-8">
               <span className="label">Next</span>
               <span className="mt-4 block text-statement font-medium tracking-tight transition-colors group-hover:text-primary">
                 {next.title}
@@ -201,17 +208,7 @@ function CaseStudyPage({ project, study }: { project: Project; study: Study }) {
           </nav>
         )}
 
-        <div className="shell py-24 md:py-32">
-          <a
-            href="/#contact"
-            className="group inline-flex items-baseline gap-2 text-statement font-medium tracking-tight text-primary"
-          >
-            Start a project
-            <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">
-              &rarr;
-            </span>
-          </a>
-        </div>
+        <StartProject />
       </main>
 
       <SiteFooter />

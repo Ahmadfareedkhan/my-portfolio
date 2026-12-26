@@ -3,23 +3,28 @@ import { Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { BLOG_PATH, CASE_STUDIES_PATH } from "@/data/paths";
 import { profile } from "@/data/profile";
 
-// Absolute, not bare hashes. The header renders on case study pages too, where
-// "#work" resolves to /work/<slug>#work - a section that does not exist there,
-// so the link silently does nothing. "/#work" scrolls on the home page and
-// navigates home from anywhere else.
+// Absolute, not bare hashes. The header renders on every page, and on any but
+// the home page "#about" points at a section that does not exist there, so the
+// link silently does nothing. "/#about" scrolls on the home page and navigates
+// home from anywhere else.
 const NAV = [
   { label: "Services", href: "/#services" },
-  { label: "Work", href: "/#work" },
+  { label: "Case studies", href: CASE_STUDIES_PATH },
   { label: "Experience", href: "/#experience" },
   { label: "About", href: "/#about" },
+  { label: "Blog", href: BLOG_PATH },
   { label: "Contact", href: "/#contact" }
 ];
 
 /**
- * Deliberately quiet: a name, five links, a hairline that only appears once you
+ * Deliberately quiet: a name, six links, a hairline that only appears once you
  * have scrolled past the opening statement. The header is not the design.
+ *
+ * The links need about 760px beside the name, so a tablet held upright gets the
+ * menu button, as a phone does.
  */
 export function SiteHeader() {
   const [scrolled, setScrolled] = useState(false);
@@ -43,7 +48,7 @@ export function SiteHeader() {
           {profile.name}
         </a>
 
-        <nav className="hidden items-center gap-9 md:flex" aria-label="Main">
+        <nav className="hidden items-center gap-9 lg:flex" aria-label="Main">
           {NAV.map((item) => (
             <a key={item.href} href={item.href} className="label transition-colors hover:text-foreground">
               {item.label}
@@ -52,7 +57,7 @@ export function SiteHeader() {
           <ThemeToggle />
         </nav>
 
-        <div className="flex items-center gap-1 md:hidden">
+        <div className="flex items-center gap-1 lg:hidden">
           <ThemeToggle />
           <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
@@ -63,7 +68,7 @@ export function SiteHeader() {
             <SheetContent className="border-rule">
               <SheetTitle className="sr-only">Site navigation</SheetTitle>
               <SheetDescription className="sr-only">
-                Jump to a section of the page.
+                Pages and sections of this site.
               </SheetDescription>
               <nav className="mt-12 flex flex-col" aria-label="Mobile">
                 {NAV.map((item) => (

@@ -1,3 +1,4 @@
+import { BLOG_PATH, CASE_STUDIES_PATH, servicePath, studyPath } from "@/data/paths";
 import { profile } from "@/data/profile";
 import { studyProjects } from "@/data/projects";
 import { services } from "@/data/services";
@@ -25,7 +26,7 @@ export function SiteFooter() {
           <ul className="mt-5 space-y-3">
             {services.map((service) => (
               <li key={service.slug}>
-                <a href={`/services/${service.slug}`} className={link}>
+                <a href={servicePath(service.slug)} className={link}>
                   {service.title}
                 </a>
               </li>
@@ -38,7 +39,7 @@ export function SiteFooter() {
           <ul className="mt-5 space-y-3">
             {studyProjects.map((project) => (
               <li key={project.slug}>
-                <a href={`/work/${project.slug}`} className={link}>
+                <a href={studyPath(project.slug)} className={link}>
                   {project.title}
                 </a>
               </li>
@@ -46,7 +47,33 @@ export function SiteFooter() {
           </ul>
         </div>
 
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-2">
+          <p className="label">Site</p>
+          <ul className="mt-5 space-y-3">
+            <li>
+              <a href={CASE_STUDIES_PATH} className={link}>
+                All case studies
+              </a>
+            </li>
+            <li>
+              <a href={BLOG_PATH} className={link}>
+                Blog
+              </a>
+            </li>
+            <li>
+              <a href="/#experience" className={link}>
+                Experience
+              </a>
+            </li>
+            <li>
+              <a href="/#about" className={link}>
+                About
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <div className="lg:col-span-2">
           <p className="label">Contact</p>
           <ul className="mt-5 space-y-3">
             <li>

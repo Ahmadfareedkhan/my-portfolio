@@ -1,5 +1,7 @@
 /**
- * Service pages: one per kind of work a client hires for, at /services/<slug>.
+ * Service pages: one per kind of work a client hires for, at /<slug>/. The slug
+ * is the address: once it is live, changing it needs a line in
+ * scripts/moves.mjs.
  *
  * WHY THESE EXIST
  * A buyer searching "RAG developer" or asking an AI assistant "who builds MCP
@@ -31,8 +33,8 @@
  * - Client anonymity holds: Pearson and PwC (via TenX) are the only names.
  * - Keep the set small. Six pages backed by real work help; a page per
  *   keyword variation is what Google's scaled-content policy is aimed at.
- * - `metaDescription` is 120-160 characters and `seoTitle` plus the site name
- *   must fit in 60. `npm run audit` fails the build otherwise.
+ * - `metaDescription` is 120-160 characters and `metaTitle`, the complete
+ *   <title>, 60 at most. `npm run audit` fails the build otherwise.
  * - Bump `updated` when the substance of a page changes. It feeds the sitemap
  *   and the page's structured data, and a date that moves on every deploy
  *   teaches search engines to ignore it.
@@ -47,8 +49,8 @@ export type Service = {
   name: string;
   /** The page's <h1>: the service in the words a buyer would search for. */
   title: string;
-  /** <title> text before the site name is appended. */
-  seoTitle: string;
+  /** The complete <title>. */
+  metaTitle: string;
   metaDescription: string;
   /** Answer-first opening: what this is, and when it is worth building. */
   lead: string;
@@ -69,12 +71,12 @@ export type Service = {
 
 export const services: Service[] = [
   {
-    slug: "ai-agent-development",
+    slug: "ai-agent-development-services",
     name: "AI agents",
     title: "AI Agent Development",
-    seoTitle: "Freelance AI Agent Developer",
+    metaTitle: "AI Agent Development Services | Ahmad Fareed Khan",
     metaDescription:
-      "AI agents that work in steps, check their output in code and show their reasoning. For PwC: HS code classification with around 50% less manual effort.",
+      "Hire an AI engineer to build production AI agents & agentic workflows with LangChain, LangGraph & OpenAI. Real results: 50% less manual work for PwC.",
     lead:
       "An agent is worth building when a job takes several steps of judgement and the people who can do it are the bottleneck. I build agents that work through those steps, check the result in code and show their reasoning, so a specialist reviews a draft and makes the call.",
     sections: [
@@ -106,7 +108,7 @@ export const services: Service[] = [
       "Checks in code between the model and the user, so a claim with nothing behind it is dropped before it is shown.",
       "A written note of what the agent cannot do."
     ],
-    proof: ["tariff-classification", "procurement-intelligence", "conversation-analysis"],
+    proof: ["ai-agent-hs-code-tariff-classification", "mcp-connector-sap-purchase-data", "ai-conversation-analysis-parents"],
     alsoBuilt: ["voice-sales-agent", "second-brain-crm"],
     stack: ["LangChain", "LangGraph", "OpenAI", "MCP", "FastAPI", "AWS Lambda"],
     faqs: [
@@ -132,12 +134,12 @@ export const services: Service[] = [
   },
 
   {
-    slug: "rag-development",
+    slug: "rag-development-services",
     name: "RAG",
     title: "RAG Development",
-    seoTitle: "Freelance RAG Developer",
+    metaTitle: "RAG Development Services | Ahmad Fareed Khan",
     metaDescription:
-      "RAG systems that answer from your own documents and records, with the source attached. In production: 1.35M document chunks searched in under 3.5 seconds.",
+      "Custom RAG development over your company data with FAISS, Qdrant, pgvector & OpenSearch. Proven scale: search 1.35M document chunks in under 3.5s.",
     lead:
       "Retrieval-augmented generation (RAG) lets people ask a question in plain language and get an answer drawn from their company's own documents and records, with the source attached. I build the search, the ranking and the loading jobs behind it.",
     sections: [
@@ -169,7 +171,7 @@ export const services: Service[] = [
       "Answers that list the passages or records they came from.",
       "Measured answer times, the slow first query after an idle period included."
     ],
-    proof: ["procurement-intelligence"],
+    proof: ["mcp-connector-sap-purchase-data"],
     alsoBuilt: ["second-brain-crm", "voice-sales-agent", "ai-lawyer"],
     stack: ["OpenSearch", "FAISS", "Qdrant", "pgvector", "Cohere Rerank", "LangChain", "MCP", "AWS Lambda"],
     faqs: [
@@ -187,25 +189,25 @@ export const services: Service[] = [
   },
 
   {
-    slug: "voice-ai-agents",
+    slug: "ai-voice-agent-development-services",
     name: "Voice agents",
-    title: "Voice AI Agent Development",
-    seoTitle: "Voice AI Agent Developer",
+    title: "AI Voice Agent Development",
+    metaTitle: "AI Voice Agent Development Services | Ahmad Fareed Khan",
     metaDescription:
-      "Voice AI agents on OpenAI Realtime, LiveKit and Pipecat: live sales calls, companion apps and call analysis, with problems like self-interruption solved.",
+      "Build real-time AI voice agents with OpenAI Realtime (typically replies in under 1s), LiveKit, Pipecat & Deepgram. Past result: 50–60% lower operating cost.",
     lead:
       "I build voice agents for sales calls, companion apps and communications platforms. Some run on a single realtime speech model and some on a pipeline of separate speech-to-text, language and text-to-speech models. Which is right depends on what the call has to do.",
     sections: [
       {
         heading: "What I have built",
         body: [
-          "A companion app runs on the OpenAI Realtime API, where one model hears speech and answers in speech. A sales agent runs on LiveKit and chains Deepgram for transcription, GPT-4o for the conversation and Cartesia for the voice. For a communications platform I built agents on Pipecat that ran at 50 to 60% lower operating cost."
+          "A companion app runs on OpenAI's GPT-Live-1, a single model that hears speech and answers in speech. A sales agent runs on LiveKit and chains Deepgram for transcription, GPT-4o for the conversation and Cartesia for the voice. For a communications platform I built agents on Pipecat that ran at 50 to 60% lower operating cost."
         ]
       },
       {
         heading: "What goes wrong with voice, and what fixed it",
         body: [
-          "Self-interruption. Played through a phone speaker, the agent's voice reaches its own microphone and is taken for the user cutting in. I tried other voice-detection modes, different sensitivity thresholds and far-field noise reduction. Each helped and none cured it. A mute control that the user holds did.",
+          "Cut-offs. The companion would stop in the middle of a sentence when it heard a cough. Detection settings did not cure it and a mute button only helped when it was used. Moving to a model that can listen and speak at once did.",
           "Invented words. On a real, calm recording, a speech API transcribed profanity that nobody had said, and the feedback built on that transcript described an argument that never took place. I changed the transcription model and made every claim in a report point to a quote in the transcript.",
           "Long recordings. A 42-minute analysis took longer than the browser and the proxy were willing to wait, so the page reported a failure for work that had finished on the server. Recordings are now processed in the background, in segments that run in parallel and retry on their own."
         ]
@@ -219,14 +221,14 @@ export const services: Service[] = [
       }
     ],
     deliverables: [
-      "A voice agent tested on a phone's loudspeaker, where self-interruption shows up.",
-      "Interruption handling settled by testing, down to a manual mute where detection alone was not enough.",
+      "A voice agent tested on a phone's loudspeaker, where cut-offs show up.",
+      "Interruption handling settled by testing, with a mute button for rooms that are too loud for any model.",
       "Lookups and actions during the call where the job needs them, such as booking a follow-up.",
       "Background processing for long recordings, with progress and retries."
     ],
-    proof: ["voice-companion", "conversation-analysis"],
+    proof: ["real-time-voice-ai-companion", "ai-conversation-analysis-parents"],
     alsoBuilt: ["voice-sales-agent", "ai-lawyer", "nutrition-ai"],
-    stack: ["OpenAI Realtime", "LiveKit", "Pipecat", "Deepgram", "Cartesia", "LangGraph", "Semantic VAD"],
+    stack: ["GPT-Live-1", "OpenAI Realtime", "LiveKit", "Pipecat", "Deepgram", "Cartesia", "LangGraph", "Semantic VAD"],
     faqs: [
       {
         q: "Is there a voice agent I can try?",
@@ -238,16 +240,16 @@ export const services: Service[] = [
       }
     ],
     published: "2026-12-07",
-    updated: "2026-12-07"
+    updated: "2026-12-26"
   },
 
   {
-    slug: "document-ai-computer-vision",
+    slug: "document-ai-computer-vision-services",
     name: "Documents & vision",
     title: "Document AI and Computer Vision",
-    seoTitle: "Document AI and Computer Vision",
+    metaTitle: "Document AI & Computer Vision Services | Ahmad Fareed Khan",
     metaDescription:
-      "Document AI and computer vision that returns structured data you can check: construction drawings read sheet by sheet for $1 to $6 per plan set, with sources.",
+      "Custom Document AI & Computer Vision services to turn drawings, PDFs & images into traceable data with Claude on AWS Bedrock, OpenCV & YOLO.",
     lead:
       "Drawings, scans, photos and video hold information that people still copy out by hand. I build systems that read them and return structured data in which every value points back to the sheet, page or frame it was read from.",
     sections: [
@@ -280,7 +282,7 @@ export const services: Service[] = [
       "A visible gap wherever the source does not state a value.",
       "The model cost of each document, measured and shown."
     ],
-    proof: ["plan-takeoff"],
+    proof: ["ai-takeoff-construction-drawings"],
     alsoBuilt: ["thumbly", "anti-spoofing"],
     stack: ["Claude on AWS Bedrock", "OpenCV", "YOLO", "MediaPipe", "PDF tiling", "FastAPI", "React"],
     faqs: [
@@ -298,12 +300,12 @@ export const services: Service[] = [
   },
 
   {
-    slug: "ml-pipelines-at-scale",
+    slug: "ml-pipelines-at-scale-services",
     name: "ML at scale",
-    title: "Machine Learning at Scale",
-    seoTitle: "Large-Scale ML Pipeline Engineer",
+    title: "Machine Learning Pipelines at Scale",
+    metaTitle: "ML Pipelines at Scale Services | Ahmad Fareed Khan",
     metaDescription:
-      "Large-scale ML pipelines on Databricks and SageMaker. For Pearson: 600M job ads classified, top-1 accuracy up from 12% to 65%, cost per run cut 4x.",
+      "Production ML pipelines at scale with Databricks, PySpark & AWS SageMaker. Proven impact: 600M job ads processed for Pearson at 4x lower cost.",
     lead:
       "A model that works on ten thousand records can be unaffordable on six hundred million. I build and tune the pipelines that take a model to full scale: accuracy first, then the cost and runtime of every run.",
     sections: [
@@ -331,7 +333,7 @@ export const services: Service[] = [
       "The cost and runtime of a full run, known before you commit to one.",
       "A smaller run in production first."
     ],
-    proof: ["jadoc-v3"],
+    proof: ["job-ad-classification-at-scale"],
     alsoBuilt: ["stock-data-platform"],
     stack: ["Databricks", "PySpark", "SageMaker", "MLflow", "FAISS", "PyTorch", "Hugging Face", "AWS", "Docker"],
     faqs: [
@@ -356,9 +358,9 @@ export const services: Service[] = [
     slug: "mcp-server-development",
     name: "MCP servers",
     title: "MCP Server Development",
-    seoTitle: "Freelance MCP Server Developer",
+    metaTitle: "MCP Server Development Services | Ahmad Fareed Khan",
     metaDescription:
-      "MCP servers that put your data behind tools an AI assistant can call. In production: purchase history from an SAP data lake, answered in about three seconds.",
+      "Build secure, production-ready MCP servers connecting AI agents to your APIs, databases & SAP data lakes using AWS Lambda, OpenSearch & Python.",
     lead:
       "An MCP server gives an AI assistant tools it can call: a search, a lookup, a report. I build servers that put a company's own data behind those tools, so staff ask in the assistant they already use and get records back. MCP, the Model Context Protocol, is the open standard that assistants use to call them.",
     sections: [
@@ -386,7 +388,7 @@ export const services: Service[] = [
       "The nightly job that keeps the data current, with an alarm when it fails.",
       "Sign-in for your staff, a call limit for each of them, and a report of what the server costs to run."
     ],
-    proof: ["procurement-intelligence"],
+    proof: ["mcp-connector-sap-purchase-data"],
     alsoBuilt: [],
     stack: ["MCP", "AWS Lambda", "OpenSearch", "SAP data lake", "EventBridge", "CloudWatch"],
     faqs: [

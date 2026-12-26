@@ -20,7 +20,20 @@
 
 import { writeFileSync, existsSync } from "node:fs";
 import { SITE_URL } from "./routes.mjs";
-import { education, homeFaqs, profile, projects, roles, services, studies } from "./content.mjs";
+import {
+  CASE_STUDIES_PATH,
+  education,
+  homeFaqs,
+  postPath,
+  posts,
+  profile,
+  projects,
+  roles,
+  servicePath,
+  services,
+  studies,
+  studyPath
+} from "./content.mjs";
 
 const OUT = "dist";
 if (!existsSync(OUT)) {
@@ -28,8 +41,9 @@ if (!existsSync(OUT)) {
   process.exit(1);
 }
 
-const serviceUrl = (s) => `${SITE_URL}/services/${s.slug}`;
-const studyUrl = (p) => `${SITE_URL}/work/${p.slug}`;
+const serviceUrl = (s) => SITE_URL + servicePath(s.slug);
+const studyUrl = (p) => SITE_URL + studyPath(p.slug);
+const postUrl = (p) => SITE_URL + postPath(p.slug);
 
 /** ["United States", "Europe"] -> "the United States and Europe". */
 const inWords = (regions) => {
@@ -72,10 +86,11 @@ ${services.map((s) => `- [${s.title}](${serviceUrl(s)}): ${s.metaDescription}`).
 
 ## Case studies
 
+- [All case studies](${SITE_URL}${CASE_STUDIES_PATH}): the page that lists them
 ${studies
   .map((p) => `- [${p.title}](${studyUrl(p)}): ${p.summary}${p.client ? ` (${p.client}, ${p.year})` : ` (${p.year})`}`)
   .join("\n")}
-
+${posts.length ? `\n## Articles\n\n${posts.map((p) => `- [${p.title}](${postUrl(p)}): ${p.summary}`).join("\n")}\n` : ""}
 ## Contact
 
 ${contact}
@@ -136,6 +151,26 @@ ${p.study.caveat ? `\n### Scope and limits\n\n${p.study.caveat}\n` : ""}
 Built with: ${p.stack.join(", ")}
 `;
 
+/** One block of an article as Markdown, with this site's links made absolute. */
+const articleBlock = (b) => {
+  const absolute = (text) => text.replaceAll("](/", `](${SITE_URL}/`);
+  if (typeof b === "string") return absolute(b);
+  if (b.attempts)
+    return b.attempts.map((a) => `- ${a.when}: ${a.what}${a.setting ? ` (${a.setting})` : ""}. ${a.result}`).join("\n");
+  if (b.quote) return `> ${b.quote}\n\n${absolute(b.source)}`;
+  return `Figure: ${b.caption}`;
+};
+
+const postBlock = (p) => `## ${p.title}
+
+URL: ${postUrl(p)}
+Published: ${p.published}${p.updated !== p.published ? `\nUpdated: ${p.updated}` : ""}
+
+${p.summary}
+
+${sectionBlock(p.sections.map((sec) => ({ ...sec, body: sec.body.map(articleBlock) })))}
+`;
+
 const otherProjects = projects.filter((p) => !p.study);
 
 const full = `# ${profile.name}
@@ -151,7 +186,7 @@ Site: ${SITE_URL}/
 ${services.map(serviceBlock).join("\n")}
 # Case studies
 
-${studies.map(studyBlock).join("\n")}
+${studies.map(studyBlock).join("\n")}${posts.length ? `\n# Articles\n\n${posts.map(postBlock).join("\n")}` : ""}
 # Other projects
 
 ${otherProjects

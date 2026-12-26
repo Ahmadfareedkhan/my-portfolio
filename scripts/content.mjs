@@ -34,17 +34,26 @@ async function load(file) {
   return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 }
 
-const [profileModule, projectsModule, servicesModule, faqModule] = await Promise.all([
-  load("profile.ts"),
-  load("projects.ts"),
-  load("services.ts"),
-  load("faq.ts")
-]);
+const [profileModule, projectsModule, servicesModule, faqModule, pagesModule, postsModule, pathsModule] =
+  await Promise.all([
+    load("profile.ts"),
+    load("projects.ts"),
+    load("services.ts"),
+    load("faq.ts"),
+    load("pages.ts"),
+    load("posts.ts"),
+    load("paths.ts")
+  ]);
 
 export const { site, profile, roles, offerings, capabilities, education } = profileModule;
 export const { projects } = projectsModule;
 export const { services } = servicesModule;
 export const { homeFaqs } = faqModule;
+export const { pages } = pagesModule;
+export const { posts } = postsModule;
+
+/** The same address builders the app links with. */
+export const { BLOG_PATH, CASE_STUDIES_PATH, cardImage, postPath, servicePath, studyPath } = pathsModule;
 
 /** Projects that have a written case study, and so a page of their own. */
 export const studies = projects.filter((p) => p.study);

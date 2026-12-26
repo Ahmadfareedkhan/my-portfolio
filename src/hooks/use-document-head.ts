@@ -13,11 +13,11 @@ export const DEFAULT_IMAGE = "/og/home.jpg";
 const DEFAULT_IMAGE_ALT = `${profile.name}, ${profile.role}: ${profile.statement} Portrait on the right.`;
 
 /**
- * Appends the site name. Every page except the home page uses this, so a
- * result or a shared link always says whose page it is. The home page leads
- * with the name instead and passes its title through untouched.
+ * Appends the site name, for a page whose title is not written out in full in
+ * its content file. That is the 404 page only: every other page has a
+ * `metaTitle`, which is the complete <title>.
  */
-export const withSiteName = (title: string) => `${title} — ${SITE_NAME}`;
+export const withSiteName = (title: string) => `${title} | ${SITE_NAME}`;
 
 /**
  * What an indexable page tells crawlers. The max-* values lift the default
@@ -28,15 +28,17 @@ const ROBOTS_INDEX = "index, follow, max-image-preview:large, max-snippet:-1, ma
 const ROBOTS_NOINDEX = "noindex";
 
 type Head = {
-  /** The complete <title>. Use withSiteName() everywhere except the home page. */
+  /** The complete <title>. */
   title: string;
   description: string;
   /**
-   * Path with leading slash, e.g. "/work/jadoc-v3". Leave it out on a page
-   * that has no address of its own (the 404 page): it then gets no canonical
+   * The page's address on this site, from src/data/paths.ts. Leave it out on
+   * a page that has none of its own (the 404 page): it then gets no canonical
    * link and is marked noindex.
    */
   path?: string;
+  /** Keep a real page out of search for now: the blog before its first article. */
+  noindex?: boolean;
   /** Absolute or site-relative image for link previews. 1200x630. */
   image?: string;
   imageAlt?: string;
@@ -98,6 +100,7 @@ export function useDocumentHead({
   title,
   description,
   path,
+  noindex = false,
   image,
   imageAlt,
   type = "website",
@@ -106,8 +109,8 @@ export function useDocumentHead({
   jsonLd
 }: Head) {
   useEffect(() => {
-    const indexable = path !== undefined;
-    const url = indexable ? `${SITE_URL}${path}` : undefined;
+    const url = path !== undefined ? `${SITE_URL}${path}` : undefined;
+    const indexable = url !== undefined && !noindex;
     const imagePath = image ?? DEFAULT_IMAGE;
     const imageUrl = imagePath.startsWith("http") ? imagePath : `${SITE_URL}${imagePath}`;
     const isArticle = type === "article";
@@ -141,5 +144,5 @@ export function useDocumentHead({
       script.textContent = JSON.stringify(jsonLd);
       document.head.appendChild(script);
     }
-  }, [title, description, path, image, imageAlt, type, published, modified, jsonLd]);
+  }, [title, description, path, noindex, image, imageAlt, type, published, modified, jsonLd]);
 }

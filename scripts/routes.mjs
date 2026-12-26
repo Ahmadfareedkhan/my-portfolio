@@ -5,13 +5,26 @@
  * so a page cannot end up checked but unlisted, or listed but unchecked.
  *
  * The list is DERIVED from the content in src/data/ rather than written out
- * here. Adding a case study or a service to its data file is the whole job:
- * the route, its sitemap entry, its link-preview card and its audit all
- * follow. (This used to be a hand-kept list that had to be edited in step
+ * here. Adding a case study, a service or an article to its data file is the
+ * whole job: the route, its sitemap entry, its link-preview card and its audit
+ * all follow. (This used to be a hand-kept list that had to be edited in step
  * with projects.ts, with the audit there to catch the times it was not.)
  */
 
-import { profile, services, site, studies } from "./content.mjs";
+import {
+  BLOG_PATH,
+  CASE_STUDIES_PATH,
+  cardImage,
+  pages,
+  postPath,
+  posts,
+  profile,
+  servicePath,
+  services,
+  site,
+  studies,
+  studyPath
+} from "./content.mjs";
 
 /** The site's address. Written once, in src/data/profile.ts. */
 export const SITE_URL = site.url;
@@ -24,34 +37,30 @@ const latest = (dates) => [...dates].sort().pop();
  * deploy is one search engines learn to ignore.
  *
  * `card` is the page's link-preview image: the in-app address it is rendered
- * from at build time, and the file it is saved to under dist/.
+ * from at build time, and the file it is saved to under dist/. The home page's
+ * is also the card of any page that has none of its own.
+ *
+ * `noindex` marks a page that exists but has nothing to be found for yet. It
+ * is built, linked and audited like the others, and left out of the sitemap.
  */
+const page = (kind, path, dates, noindex = false) => ({
+  path,
+  kind,
+  lastmod: latest(dates),
+  noindex,
+  card: { from: `/og${path === "/" ? "/home/" : path}`, file: cardImage(path).slice(1) }
+});
+
+const studyDates = studies.map((p) => p.study.updated);
+
+// A page that lists others changes when any of them does.
 export const ROUTES = [
-  {
-    path: "/",
-    kind: "home",
-    // The home page lists every service and every study, so it changes when
-    // any of them does.
-    lastmod: latest([
-      profile.updated,
-      ...services.map((s) => s.updated),
-      ...studies.map((p) => p.study.updated)
-    ]),
-    // Also the card of any page that has none of its own.
-    card: { from: "/og/home", file: "og/home.jpg" }
-  },
-  ...services.map((s) => ({
-    path: `/services/${s.slug}`,
-    kind: "service",
-    lastmod: s.updated,
-    card: { from: `/og/services/${s.slug}`, file: `og/services-${s.slug}.jpg` }
-  })),
-  ...studies.map((p) => ({
-    path: `/work/${p.slug}`,
-    kind: "study",
-    lastmod: p.study.updated,
-    card: { from: `/og/work/${p.slug}`, file: `og/work-${p.slug}.jpg` }
-  }))
+  page("home", "/", [profile.updated, ...services.map((s) => s.updated), ...studyDates]),
+  ...services.map((s) => page("service", servicePath(s.slug), [s.updated])),
+  page("case-studies", CASE_STUDIES_PATH, [pages.caseStudies.updated, ...studyDates]),
+  ...studies.map((p) => page("study", studyPath(p.slug), [p.study.updated])),
+  page("blog", BLOG_PATH, [pages.blog.updated, ...posts.map((p) => p.updated)], posts.length === 0),
+  ...posts.map((p) => page("article", postPath(p.slug), [p.updated]))
 ];
 
 export const paths = () => ROUTES.map((r) => r.path);
@@ -67,13 +76,11 @@ export const NOT_FOUND = { path: "/404", file: "404.html" };
 /**
  * Where a route's prerendered HTML lives, relative to dist/.
  *
- * "/work/<slug>" is written as work/<slug>.html, not work/<slug>/index.html.
- * Netlify serves both at /work/<slug>, but a directory index gets a 301 to
- * /work/<slug>/ - so every link, the sitemap and each page's own canonical URL
- * would point at a redirect. A flat .html file is served with a plain 200.
+ * "/blog/" is written as blog/index.html. Netlify serves that file with a plain
+ * 200 at /blog/, and answers /blog with a 301 to it. (Until 2026-12-26 the
+ * addresses had no closing slash and the files were flat, blog.html, for the
+ * same reason the other way round: the form that is linked must be the one that
+ * is served.)
  */
-export const fileFor = (route) => {
-  if (route === "/") return "index.html";
-  if (route === NOT_FOUND.path) return NOT_FOUND.file;
-  return `${route.slice(1)}.html`;
-};
+export const fileFor = (route) =>
+  route === NOT_FOUND.path ? NOT_FOUND.file : `${route.slice(1)}index.html`;

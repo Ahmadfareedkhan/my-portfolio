@@ -62,7 +62,7 @@ export const profile = {
   // ISO date the home page's own content last changed in substance. Feeds the
   // sitemap and the profile's structured data. Bump it by hand: a date that
   // moves on every deploy teaches search engines to ignore it.
-  updated: "2026-12-12",
+  updated: "2026-12-26",
   // Owner's stated figure. The listed roles start in 2023, so this is
   // surfaced next to the role list rather than as a standalone hero claim -
   // it reads as a summary of the evidence instead of an assertion above it.
@@ -151,8 +151,8 @@ export const offerings: Offering[] = [
     value: "50%",
     unit: "less manual effort",
     text: "For PwC: an agent proposes HS codes for customs along with its reasoning, and a specialist reviews the draft.",
-    slug: "tariff-classification",
-    service: "ai-agent-development"
+    slug: "ai-agent-hs-code-tariff-classification",
+    service: "ai-agent-development-services"
   },
   {
     area: "RAG on your data",
@@ -162,8 +162,8 @@ export const offerings: Offering[] = [
     value: "<3.5s",
     unit: "to search 1.35M document chunks",
     text: "Staff ask in plain English and get answers grounded in the company's own documents and purchase records, not guesses.",
-    slug: "procurement-intelligence",
-    service: "rag-development"
+    slug: "mcp-connector-sap-purchase-data",
+    service: "rag-development-services"
   },
   {
     area: "Voice agents",
@@ -174,24 +174,24 @@ export const offerings: Offering[] = [
     value: "<1s",
     unit: "until it starts answering",
     text: "You speak, it answers out loud: OpenAI's realtime voice model typically replies in under a second. One agent runs live sales calls and books the follow-up itself.",
-    slug: "voice-companion",
-    service: "voice-ai-agents"
+    slug: "real-time-voice-ai-companion",
+    service: "ai-voice-agent-development-services"
   },
   {
     area: "Documents & vision",
     value: "$1–6",
     unit: "model cost per plan set",
     text: "Reads a set of construction drawings and lists what an estimator needs to price the bid, each line marked with the sheet it was read from.",
-    slug: "plan-takeoff",
-    service: "document-ai-computer-vision"
+    slug: "ai-takeoff-construction-drawings",
+    service: "document-ai-computer-vision-services"
   },
   {
     area: "Data at scale",
     value: "4×",
     unit: "cheaper per full run",
     text: "Sorted 600 million job ads into standard occupations for Pearson; the cost of a full run fell from $48K to $12K.",
-    slug: "jadoc-v3",
-    service: "ml-pipelines-at-scale"
+    slug: "job-ad-classification-at-scale",
+    service: "ml-pipelines-at-scale-services"
   }
 ];
 

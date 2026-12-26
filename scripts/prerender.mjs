@@ -15,9 +15,9 @@
  *
  * It writes three kinds of output:
  *
- *   dist/og/<kind>-<slug>.jpg   a 1200x630 link-preview card per page, a
+ *   dist/og/<page>.jpg          a 1200x630 link-preview card per page, a
  *                               screenshot of the app's own /og/... route
- *   dist/<route>.html           every route in routes.mjs
+ *   dist/<address>/index.html   every route in routes.mjs
  *   dist/404.html               the not-found page, which Netlify serves with
  *                               a real 404 status for any URL matching no file
  *
@@ -285,7 +285,7 @@ for (const route of routes) {
   writeFileSync(file, html);
 
   const kb = (Buffer.byteLength(html) / 1024).toFixed(0);
-  console.log(`  ${route.padEnd(40)} ${kb} kB`);
+  console.log(`  ${route.padEnd(56)} ${kb} kB`);
 }
 
 ws.close();

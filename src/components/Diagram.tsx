@@ -50,16 +50,16 @@ const FLOWS: Record<string, Flow> = {
   },
 
   "realtime-voice": {
-    title: "The realtime voice loop",
+    title: "The first version, and where it went wrong",
     steps: [
       { label: "Microphone", detail: "stays open while the model speaks" },
-      { label: "Voice detection", detail: "decides when you have finished" },
+      { label: "Voice detection", detail: "decides whether you are talking" },
       { label: "Realtime model", detail: "listens and answers as audio" },
-      { label: "Speaker", detail: "audible to the same microphone", accent: true }
+      { label: "Speaker", detail: "goes quiet when anything is heard", accent: true }
     ],
     notes: [
-      "The loop is the problem: the app's own voice, out of a phone speaker, re-enters its own microphone and reads as an interruption.",
-      "Tuning detection modes, thresholds and far-field noise reduction each reduced it. None removed it. A user-held mute control did."
+      "A cough, a dog outside or the app's own voice from the speaker could all pass for the user.",
+      "The current version has no separate detection step. One model does the listening and the speaking."
     ]
   }
 };
